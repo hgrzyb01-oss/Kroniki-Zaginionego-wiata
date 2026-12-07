@@ -1,0 +1,3413 @@
+```html
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Kroniki Zaginionego Świata — Gra Platformowa 2D RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090b10;
+      font-family: 'Inter', sans-serif;
+      color: #f3f4f6;
+    }
+    .font-fantasy {
+      font-family: 'Cinzel', serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Custom scrollbar inside modal panels */
+    .custom-scroll {
+      touch-action: pan-y !important;
+      overflow-y: auto;
+    }
+    .custom-scroll * {
+      touch-action: pan-y !important;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(217, 119, 6, 0.7);
+      border-radius: 4px;
+    }
+    .touch-btn {
+      transition: transform 0.06s ease, background-color 0.08s ease;
+      backdrop-filter: blur(4px);
+    }
+    .touch-btn:active, .touch-btn.active {
+      transform: scale(0.91);
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 15px rgba(245, 158, 11, 0.4); }
+      50% { box-shadow: 0 0 28px rgba(245, 158, 11, 0.85); }
+    }
+    .glow-gold {
+      animation: pulseGlow 2.5s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+  <!-- Główny Canvas Gry -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Powiadomienia Toast (zamiast alert) -->
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-11/12 max-w-md"></div>
+
+  <!-- Okno Dialogowe NPC / Wskazówek -->
+  <div id="dialogueBox" class="hidden fixed bottom-24 sm:bottom-10 left-1/2 -translate-x-1/2 z-40 w-11/12 max-w-2xl bg-slate-900/95 border-2 border-amber-500/80 rounded-2xl p-4 sm:p-5 shadow-2xl backdrop-blur-md">
+    <div class="flex items-start gap-3 sm:gap-4">
+      <div id="dialogueAvatar" class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-amber-950 border border-amber-500 flex items-center justify-center text-2xl sm:text-3xl shrink-0">🧙‍♂️</div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h3 id="dialogueSpeaker" class="font-fantasy text-amber-400 font-bold text-base sm:text-lg truncate">Leśny Pustelnik</h3>
+          <span class="text-xs text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full">Rozmowa</span>
+        </div>
+        <p id="dialogueText" class="text-slate-200 text-xs sm:text-sm leading-relaxed mb-3">Witaj wędrowcze...</p>
+        <div id="dialogueActions" class="flex flex-wrap gap-2 justify-end"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD W TRAKCIE GRY -->
+  <div id="gameHUD" class="hidden fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-2 sm:p-4">
+    <!-- Górny pasek HUD -->
+    <div class="flex items-start justify-between gap-2 w-full">
+      <!-- Lewy górny panel: Statystyki bohatera -->
+      <div class="bg-slate-950/80 border border-slate-700/80 rounded-2xl p-2 sm:p-3 backdrop-blur-md shadow-lg pointer-events-auto min-w-[185px] sm:min-w-[240px]">
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="flex items-center gap-1.5">
+            <span id="hudLvlBadge" class="bg-amber-600 text-white font-fantasy font-bold text-xs px-2 py-0.5 rounded-lg shadow">POZ 1</span>
+            <span id="hudRegionName" class="text-xs sm:text-sm font-semibold text-amber-300 truncate max-w-[120px] sm:max-w-[160px]">Zaczarowany Las</span>
+          </div>
+          <span id="hudSkillPtsBadge" class="hidden bg-emerald-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full animate-bounce">+PKT</span>
+        </div>
+
+        <!-- Pasek Zdrowia (HP) -->
+        <div class="mb-1.5">
+          <div class="flex justify-between text-[10px] sm:text-xs font-semibold text-rose-300 mb-0.5">
+            <span>ZDROWIE</span>
+            <span id="hudHpText">100 / 100</span>
+          </div>
+          <div class="w-full h-2.5 sm:h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div id="hudHpBar" class="h-full bg-gradient-to-r from-red-600 via-rose-500 to-red-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Pasek Many (MP) -->
+        <div class="mb-1.5">
+          <div class="flex justify-between text-[10px] sm:text-xs font-semibold text-sky-300 mb-0.5">
+            <span>MANA</span>
+            <span id="hudMpText">50 / 50</span>
+          </div>
+          <div class="w-full h-2 sm:h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+            <div id="hudMpBar" class="h-full bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Pasek Doświadczenia (XP) -->
+        <div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="hudXpBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Środkowy górny: Aktywne zadanie skrót (na większych ekranach) -->
+      <div id="hudQuestTracker" class="hidden md:flex flex-col bg-slate-950/75 border border-slate-700/70 rounded-xl px-3.5 py-2 backdrop-blur-md max-w-xs">
+        <span class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Aktywny Cel</span>
+        <span id="hudQuestTitle" class="text-xs text-slate-200 font-medium truncate">Zbadaj Zaczarowany Las</span>
+      </div>
+
+      <!-- Prawy górny panel: Waluty i Przyciski Menu -->
+      <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <!-- Złoto -->
+          <div class="bg-slate-950/85 border border-amber-500/40 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shadow">
+            <span class="text-amber-400 text-sm">🪙</span>
+            <span id="hudGoldText" class="text-xs sm:text-sm font-bold text-amber-300">0</span>
+          </div>
+          <!-- Kryształy -->
+          <div class="bg-slate-950/85 border border-purple-500/40 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 shadow">
+            <span class="text-purple-400 text-sm">💎</span>
+            <span id="hudCrystalText" class="text-xs sm:text-sm font-bold text-purple-300">0</span>
+          </div>
+          <!-- Przycisk Dźwięku -->
+          <button id="btnToggleAudio" title="Dźwięk" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-amber-500 flex items-center justify-center text-base sm:text-lg shadow active:scale-95">
+            🔊
+          </button>
+          <!-- Przycisk Menu Bohatera -->
+          <button id="btnOpenMenu" class="h-9 sm:h-10 px-3 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 border border-amber-400/50 text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 shadow-lg active:scale-95">
+            <span>📜</span>
+            <span class="hidden sm:inline">Kronika</span>
+          </button>
+        </div>
+
+        <!-- Szybkie przyciski zakładek na mobile/desktop -->
+        <div class="flex items-center gap-1">
+          <button onclick="openMenuTab('inventory')" class="px-2 py-1 rounded-lg bg-slate-900/85 border border-slate-700/80 text-[11px] text-slate-200 hover:border-amber-400">⚔️ Ekwipunek</button>
+          <button onclick="openMenuTab('skills')" class="px-2 py-1 rounded-lg bg-slate-900/85 border border-slate-700/80 text-[11px] text-slate-200 hover:border-amber-400">✨ Umiejętności</button>
+          <button onclick="openMenuTab('map')" class="px-2 py-1 rounded-lg bg-slate-900/85 border border-slate-700/80 text-[11px] text-slate-200 hover:border-amber-400">🗺️ Mapa</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pasek Zdrowia Bossa (widoczny podczas starcia z Bossem) -->
+    <div id="bossHud" class="hidden mx-auto w-11/12 max-w-xl bg-slate-950/90 border-2 border-red-600/80 rounded-2xl px-4 py-2.5 shadow-2xl backdrop-blur-md mb-16 sm:mb-4">
+      <div class="flex items-center justify-between mb-1">
+        <div class="flex items-center gap-2">
+          <span class="text-red-500 text-base">💀</span>
+          <span id="bossNameText" class="font-fantasy font-bold text-red-400 text-sm sm:text-base tracking-wide">PRADAWNY ENT</span>
+        </div>
+        <span id="bossPhaseText" class="text-[11px] font-bold bg-red-950 text-red-300 border border-red-700 px-2 py-0.5 rounded-full">FAZA I</span>
+      </div>
+      <div class="w-full h-3.5 bg-slate-900 rounded-full overflow-hidden border border-red-900">
+        <div id="bossHpBar" class="h-full bg-gradient-to-r from-red-800 via-red-600 to-orange-500 transition-all duration-100" style="width: 100%"></div>
+      </div>
+    </div>
+
+    <!-- STEROWANIE DOTYKOWE (MULTI-TOUCH) -->
+    <div id="touchControls" class="w-full flex items-end justify-between pb-1 sm:pb-2 pointer-events-none">
+      <!-- Lewa strona: Wirtualny Analog lub D-Pad -->
+      <div id="leftControlZone" class="pointer-events-auto relative flex items-center justify-center">
+        <!-- Wirtualny Analog -->
+        <div id="virtualJoystick" class="relative rounded-full bg-slate-900/55 border-2 border-slate-500/50 backdrop-blur-sm flex items-center justify-center shadow-inner" style="width: 124px; height: 124px;">
+          <div class="absolute inset-2 rounded-full border border-slate-400/20 pointer-events-none"></div>
+          <div id="joystickKnob" class="w-12 h-12 rounded-full bg-gradient-to-br from-amber-400/80 to-amber-600/80 border-2 border-amber-200/80 shadow-lg pointer-events-none transition-transform duration-75"></div>
+        </div>
+
+        <!-- Alternatywny D-Pad (ukryty domyślnie, przełączany w ustawieniach) -->
+        <div id="virtualDpad" class="hidden grid grid-cols-3 gap-1.5" style="width: 138px; height: 138px;">
+          <div></div>
+          <button data-key="up" class="touch-btn rounded-xl bg-slate-900/70 border border-slate-500/60 flex items-center justify-center text-xl text-white">▲</button>
+          <div></div>
+          <button data-key="left" class="touch-btn rounded-xl bg-slate-900/70 border border-slate-500/60 flex items-center justify-center text-xl text-white">◀</button>
+          <div class="rounded-xl bg-slate-950/40 border border-slate-700/40"></div>
+          <button data-key="right" class="touch-btn rounded-xl bg-slate-900/70 border border-slate-500/60 flex items-center justify-center text-xl text-white">▶</button>
+          <div></div>
+          <button data-key="down" class="touch-btn rounded-xl bg-slate-900/70 border border-slate-500/60 flex items-center justify-center text-xl text-white">▼</button>
+          <div></div>
+        </div>
+      </div>
+
+      <!-- Środek dół: Przycisk Interakcji (pojawia się blisko NPC / Skrzyni / Ogniska / Portalu) -->
+      <div class="pointer-events-auto mb-2">
+        <button id="btnTouchInteract" class="hidden touch-btn px-4 py-2.5 rounded-2xl bg-amber-500/90 border-2 border-amber-200 text-slate-950 font-bold text-xs sm:text-sm shadow-xl flex items-center gap-1.5 animate-bounce">
+          <span>✋</span>
+          <span id="btnInteractLabel">Interakcja</span>
+        </button>
+      </div>
+
+      <!-- Prawa strona: Przyciski Akcji (Skok, Miecz, Unik, Blok, Zaklęcie) -->
+      <div id="rightControlZone" class="pointer-events-auto relative" style="width: 175px; height: 150px;">
+        <!-- Zaklęcie / Atak Specjalny -->
+        <button id="btnTouchMagic" class="touch-btn absolute top-0 left-3 w-12 h-12 rounded-full bg-sky-600/80 border-2 border-sky-300/80 text-white flex flex-col items-center justify-center shadow-lg">
+          <span class="text-base leading-none">🔥</span>
+          <span class="text-[9px] font-bold">CZAR</span>
+        </button>
+
+        <!-- Blok Tarczą -->
+        <button id="btnTouchBlock" class="touch-btn absolute top-0 right-1 w-12 h-12 rounded-full bg-indigo-600/80 border-2 border-indigo-300/80 text-white flex flex-col items-center justify-center shadow-lg">
+          <span class="text-base leading-none">🛡️</span>
+          <span class="text-[9px] font-bold">BLOK</span>
+        </button>
+
+        <!-- Unik / Dash -->
+        <button id="btnTouchDash" class="touch-btn absolute bottom-12 left-0 w-13 h-13 w-[52px] h-[52px] rounded-full bg-emerald-600/80 border-2 border-emerald-300/80 text-white flex flex-col items-center justify-center shadow-lg">
+          <span class="text-base leading-none">💨</span>
+          <span class="text-[9px] font-bold">UNIK</span>
+        </button>
+
+        <!-- Atak Mieczem (Duży główny przycisk) -->
+        <button id="btnTouchAttack" class="touch-btn absolute bottom-1 right-14 w-16 h-16 rounded-full bg-rose-600/85 border-2 border-rose-300 text-white flex flex-col items-center justify-center shadow-xl">
+          <span class="text-xl leading-none">⚔️</span>
+          <span class="text-[10px] font-bold">ATAK</span>
+        </button>
+
+        <!-- Skok (Duży główny przycisk) -->
+        <button id="btnTouchJump" class="touch-btn absolute bottom-3 right-0 w-15 h-15 w-[60px] h-[60px] rounded-full bg-amber-500/85 border-2 border-amber-200 text-slate-950 flex flex-col items-center justify-center shadow-xl">
+          <span class="text-xl leading-none">⬆️</span>
+          <span class="text-[10px] font-extrabold">SKOK</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EKRAN TYTUŁOWY (MENU GŁÓWNE) -->
+  <div id="titleScreen" class="fixed inset-0 z-40 flex flex-col items-center justify-center bg-gradient-to-b from-slate-950/85 via-slate-900/80 to-slate-950/95 p-4 text-center backdrop-blur-sm">
+    <div class="max-w-xl w-full bg-slate-900/85 border-2 border-amber-500/60 rounded-3xl p-6 sm:p-8 shadow-2xl">
+      <div class="inline-block px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-semibold tracking-widest uppercase mb-3">
+        Przygodowa Gra Akcji 2D RPG
+      </div>
+      <h1 class="font-fantasy text-3xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-orange-500 drop-shadow mb-2">
+        KRONIKI ZAGINIONEGO ŚWIATA
+      </h1>
+      <p class="text-slate-300 text-xs sm:text-sm mb-6 leading-relaxed">
+        Przemierzaj 6 tajemniczych krain, odkrywaj zapomniane artefakty, pokonuj pradawnych strażników i staw czoła Czarnemu Władcy Malakorowi.
+      </p>
+
+      <div class="flex flex-col gap-3 max-w-xs mx-auto">
+        <button id="btnContinueGame" class="hidden w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border border-emerald-300/60 text-white font-bold text-base shadow-lg transition transform active:scale-95">
+          ▶ Kontynuuj Przygodę
+        </button>
+        <button id="btnNewGame" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 border border-amber-200/70 text-slate-950 font-extrabold text-base shadow-lg glow-gold transition transform active:scale-95">
+          ⚔️ Nowa Wyprawa
+        </button>
+        <button id="btnShowControlsHelp" class="w-full py-2.5 px-4 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-xs sm:text-sm transition">
+          🎮 Sterowanie i Wskazówki
+        </button>
+      </div>
+
+      <div id="controlsHelpBox" class="hidden mt-4 p-3.5 rounded-2xl bg-slate-950/90 border border-slate-700 text-left text-xs text-slate-300 space-y-1.5">
+        <p><strong class="text-amber-400">📱 Telefon / Tablet:</strong> Wirtualny analog/D-pad po lewej, przyciski skoku, ataku, uniku, bloku i czarów po prawej (obsługa wielodotyku — możesz jednocześnie biec, skakać i atakować!).</p>
+        <p><strong class="text-amber-400">💻 Klawiatura PC:</strong> <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">A/D</kbd> lub <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">◀/▶</kbd> Ruch, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">W/▲</kbd> Wspinaczka, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">Spacja</kbd> Skok, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">J/Z</kbd> Atak, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">K/X</kbd> Unik, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">L/C</kbd> Blok, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">U/V</kbd> Zaklęcie, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">E</kbd> Interakcja, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded">M</kbd> Kronika.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KRONIKI (EKWIPUNEK, UMIEJĘTNOŚCI, MAPA, ZADANIA, OSIĄGNIĘCIA, USTAWIENIA) -->
+  <div id="chronicleModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-5">
+    <div class="w-full max-w-4xl h-[90vh] sm:h-[84vh] bg-slate-900 border-2 border-amber-500/70 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+      <!-- Nagłówek Modala -->
+      <div class="flex items-center justify-between px-4 py-3 bg-slate-950 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">📜</span>
+          <h2 class="font-fantasy font-bold text-amber-400 text-base sm:text-xl">KRONIKA ODKRYWCY</h2>
+        </div>
+        <button id="btnCloseMenu" class="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white font-bold text-xs sm:text-sm">
+          ✕ Zamknij
+        </button>
+      </div>
+
+      <!-- Pasek Zakładek -->
+      <div class="flex overflow-x-auto bg-slate-950/70 border-b border-slate-800 px-2 py-1.5 gap-1.5 shrink-0">
+        <button data-tab="inventory" class="menu-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-amber-600 text-white">⚔️ Ekwipunek</button>
+        <button data-tab="skills" class="menu-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-slate-800 text-slate-300 hover:bg-slate-700">✨ Drzewko Mocy</button>
+        <button data-tab="map" class="menu-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-slate-800 text-slate-300 hover:bg-slate-700">🗺️ Mapa Świata</button>
+        <button data-tab="quests" class="menu-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-slate-800 text-slate-300 hover:bg-slate-700">📖 Dziennik Zadań</button>
+        <button data-tab="achievements" class="menu-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-slate-800 text-slate-300 hover:bg-slate-700">🏆 Osiągnięcia</button>
+        <button data-tab="settings" class="menu-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-slate-800 text-slate-300 hover:bg-slate-700">⚙️ Ustawienia</button>
+      </div>
+
+      <!-- Zawartość Zakładek -->
+      <div id="menuTabContent" class="flex-1 p-4 sm:p-6 custom-scroll"></div>
+    </div>
+  </div>
+
+  <!-- EKRAN ZWYCIĘSTWA / ZAKOŃCZENIA GRY -->
+  <div id="endingModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-lg flex items-center justify-center p-4">
+    <div class="max-w-2xl w-full bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-amber-400 rounded-3xl p-6 sm:p-8 text-center shadow-2xl custom-scroll max-h-[90vh]">
+      <div id="endingIcon" class="text-5xl sm:text-6xl mb-3">👑</div>
+      <span id="endingSubtitle" class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold uppercase tracking-widest mb-2">Zakończenie Kampanii</span>
+      <h2 id="endingTitle" class="font-fantasy text-2xl sm:text-4xl font-black text-amber-400 mb-3">ZWYCIĘSTWO NAD CIEMNOŚCIĄ!</h2>
+      <p id="endingStory" class="text-slate-200 text-sm sm:text-base leading-relaxed mb-5"></p>
+      <div id="endingStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 mb-6 text-xs"></div>
+      <div class="flex flex-wrap justify-center gap-3">
+        <button id="btnContinueExplore" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg">
+          🌍 Eksploruj Świat Dalej
+        </button>
+        <button id="btnRestartFromEnding" class="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm">
+          🔄 Powrót do Menu
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/**
+ * ============================================================================
+ * KRONIKI ZAGINIONEGO ŚWIATA — SILNIK GRY 2D ACTION RPG
+ * Autor: System AI | Język: Polski | Całość w jednym pliku HTML5
+ * ============================================================================
+ */
+
+// ============================================================================
+// 1. PROCEDURALNY SYSTEM AUDIO (WEB AUDIO API — ZERO PLIKÓW ZEWNĘTRZNYCH)
+// ============================================================================
+class SoundSystem {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.musicTimer = null;
+    this.currentTheme = 'forest';
+    this.stepIndex = 0;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    const btn = document.getElementById('btnToggleAudio');
+    if (btn) btn.textContent = this.muted ? '🔇' : '🔊';
+    if (this.muted) {
+      this.stopMusic();
+    } else {
+      this.startMusic(this.currentTheme);
+    }
+    return this.muted;
+  }
+
+  playTone(freq, type = 'sine', duration = 0.15, vol = 0.15, slideTo = null) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + duration);
+    }
+
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  playNoise(duration = 0.15, vol = 0.12) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const bufferSize = this.ctx.sampleRate * duration;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 900;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start();
+  }
+
+  sfxJump() { this.playTone(240, 'triangle', 0.16, 0.14, 520); }
+  sfxDoubleJump() { this.playTone(380, 'sine', 0.18, 0.16, 760); }
+  sfxSword(combo = 1) {
+    this.playNoise(0.11, 0.14);
+    this.playTone(220 + combo * 55, 'sawtooth', 0.12, 0.1, 90);
+  }
+  sfxHit() {
+    this.playNoise(0.14, 0.2);
+    this.playTone(130, 'square', 0.14, 0.16, 45);
+  }
+  sfxBlock() {
+    this.playTone(680, 'triangle', 0.12, 0.2, 920);
+  }
+  sfxMagic() {
+    this.playTone(520, 'sine', 0.3, 0.18, 180);
+    this.playTone(780, 'triangle', 0.25, 0.12, 320);
+  }
+  sfxDash() {
+    this.playNoise(0.12, 0.12);
+    this.playTone(300, 'sine', 0.12, 0.1, 140);
+  }
+  sfxCoin() {
+    this.playTone(987, 'sine', 0.08, 0.12);
+    setTimeout(() => this.playTone(1318, 'sine', 0.14, 0.12), 60);
+  }
+  sfxChest() {
+    [440, 554, 659, 880].forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'triangle', 0.2, 0.14), i * 80);
+    });
+  }
+  sfxLevelUp() {
+    [392, 493, 587, 784, 987].forEach((n, i) => {
+      setTimeout(() => this.playTone(n, 'triangle', 0.26, 0.16), i * 95);
+    });
+  }
+  sfxBossRoar() {
+    this.playTone(95, 'sawtooth', 0.65, 0.24, 38);
+    this.playNoise(0.5, 0.18);
+  }
+
+  startMusic(theme) {
+    this.currentTheme = theme;
+    this.stopMusic();
+    if (this.muted) return;
+
+    const scales = {
+      forest:  [261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 440.0, 392.0],
+      ruins:   [220.0, 261.6, 293.7, 329.6, 392.0, 329.6, 293.7, 246.9],
+      ice:     [329.6, 392.0, 493.9, 587.3, 659.3, 587.3, 493.9, 392.0],
+      desert:  [220.0, 233.1, 277.2, 293.7, 329.6, 349.2, 415.3, 329.6],
+      crystal: [293.7, 349.2, 440.0, 523.3, 659.3, 523.3, 440.0, 349.2],
+      castle:  [146.8, 155.6, 174.6, 196.0, 220.0, 174.6, 155.6, 130.8],
+      boss:    [110.0, 116.5, 130.8, 146.8, 164.8, 146.8, 130.8, 116.5]
+    };
+
+    const notes = scales[theme] || scales.forest;
+    const tempo = theme === 'boss' ? 280 : 540;
+
+    this.musicTimer = setInterval(() => {
+      if (this.muted || !gameState.started || gameState.paused) return;
+      const note = notes[this.stepIndex % notes.length];
+      const wave = (theme === 'boss' || theme === 'castle') ? 'sawtooth' : 'sine';
+      this.playTone(note, wave, tempo / 1000 * 1.3, theme === 'boss' ? 0.055 : 0.04);
+      if (this.stepIndex % 2 === 0) {
+        this.playTone(note / 2, 'triangle', tempo / 1000 * 1.8, 0.045);
+      }
+      this.stepIndex++;
+    }, tempo);
+  }
+
+  stopMusic() {
+    if (this.musicTimer) {
+      clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+}
+
+const sound = new SoundSystem();
+
+// ============================================================================
+// 2. BAZA DANYCH PRZEDMIOTÓW, UMIEJĘTNOŚCI, ZADAŃ I OSIĄGNIĘĆ
+// ============================================================================
+const ITEMS_DB = {
+  // Miecze
+  sword_rusty:   { id: 'sword_rusty',   type: 'weapon', name: 'Miecz Odkrywcy',       atk: 12, crit: 0.05, color: '#cbd5e1', desc: 'Solidne stalowe ostrze młodego podróżnika.' },
+  sword_forest:  { id: 'sword_forest',  type: 'weapon', name: 'Ostrze Żywego Lasu',   atk: 20, crit: 0.10, color: '#34d399', desc: 'Wykute z drewna pradawnego Enta. Zwiększa obrażenia.' },
+  sword_runic:   { id: 'sword_runic',   type: 'weapon', name: 'Runiczny Miecz Ruin',  atk: 30, crit: 0.14, color: '#fbbf24', desc: 'Starożytne runy pulsują magiczną energią.' },
+  sword_frost:   { id: 'sword_frost',   type: 'weapon', name: 'Lodowy Kieł',          atk: 42, crit: 0.18, color: '#38bdf8', desc: 'Ostrze wykute z wiecznego lodu. Spowalnia wrogów.' },
+  sword_sun:     { id: 'sword_sun',     type: 'weapon', name: 'Słoneczna Klinga',     atk: 56, crit: 0.22, color: '#f97316', desc: 'Płonie żarem Pustyni Cieni.' },
+  sword_crystal: { id: 'sword_crystal', type: 'weapon', name: 'Kryształowy Rozpruwacz', atk: 72, crit: 0.26, color: '#c084fc', desc: 'Rezonuje czystą energią podziemnych kryształów.' },
+  sword_light:   { id: 'sword_light',   type: 'weapon', name: 'Legendarny Miecz Światła', atk: 95, crit: 0.35, color: '#fef08a', desc: 'Najpotężniejsza broń stworzona do pokonania Ciemności.' },
+
+  // Zbroje
+  armor_traveler:{ id: 'armor_traveler',type: 'armor', name: 'Płaszcz Podróżnika',   def: 2,  hp: 0,   color: '#92400e', desc: 'Lekki strój zapewniający swobodę ruchów.' },
+  armor_guardian:{ id: 'armor_guardian',type: 'armor', name: 'Kolczuga Strażnika',   def: 6,  hp: 30,  color: '#64748b', desc: 'Wzmocniona zbroja ze starożytnych ruin.' },
+  armor_frost:   { id: 'armor_frost',   type: 'armor', name: 'Pancerz Królowej Mrozu', def: 12, hp: 65,  color: '#0284c7', desc: 'Chroni przed mrozem i potężnymi ciosami.' },
+  armor_shadow:  { id: 'armor_shadow',  type: 'armor', name: 'Zbroja Pustynnego Cienia', def: 18, hp: 100, color: '#7c3aed', desc: 'Lekka jak piasek, twarda jak obsydian.' },
+  armor_ancient: { id: 'armor_ancient', type: 'armor', name: 'Legendarna Zbroja Pradawnych', def: 28, hp: 160, color: '#f59e0b', desc: 'Złoty pancerz dawnych królów Zaginionego Świata.' },
+
+  // 5 Starożytnych Artefaktów (wpływają na mechanikę i sekretne zakończenie)
+  art_wings:     { id: 'art_wings',     type: 'artifact', name: 'Skrzydła Zefira',      icon: '🪶', desc: 'Odblokowuje PODWÓJNY SKOK w powietrzu!' },
+  art_magnet:    { id: 'art_magnet',    type: 'artifact', name: 'Amulet Przyciągania',  icon: '🧲', desc: 'Przyciąga monety i kryształy z dużej odległości.' },
+  art_mana:      { id: 'art_mana',      type: 'artifact', name: 'Serce Kryształu',      icon: '💠', desc: 'Przyspiesza regenerację Many o 150%.' },
+  art_vamp:      { id: 'art_vamp',      type: 'artifact', name: 'Krwawy Kielich Cieni', icon: '🍷', desc: 'Leczy +6 HP za każdego pokonanego przeciwnika.' },
+  art_sun:       { id: 'art_sun',       type: 'artifact', name: 'Korona Światłości',    icon: '👑', desc: 'Zwiększa obrażenia magiczne o 50% i odblokowuje Sekretne Zakończenie.' }
+};
+
+const SKILLS_DB = [
+  { id: 'max_hp',    name: 'Witalność Odkrywcy',   icon: '❤️', maxLvl: 5, cost: 1, desc: '+25 Maksymalnego Zdrowia za poziom.' },
+  { id: 'max_mp',    name: 'Rezerwuar Many',       icon: '💧', maxLvl: 5, cost: 1, desc: '+15 Maksymalnej Many za poziom.' },
+  { id: 'sword_dmg', name: 'Mistrzostwo Miecza',   icon: '⚔️', maxLvl: 5, cost: 1, desc: '+15% obrażeń zadawanych mieczem za poziom.' },
+  { id: 'magic_dmg', name: 'Potęga Arkanów',       icon: '🔥', maxLvl: 5, cost: 1, desc: '+20% obrażeń zaklęcia Kuli Mocy za poziom.' },
+  { id: 'dash_cd',   name: 'Cień Wiatru',          icon: '💨', maxLvl: 3, cost: 2, desc: 'Skraca czas odnowienia Uniku o 20% za poziom.' },
+  { id: 'crit_rate', name: 'Precyzyjne Uderzenie', icon: '⚡', maxLvl: 4, cost: 2, desc: '+6% szansy na trafienie krytyczne (2x DMG).' }
+];
+
+const ACHIEVEMENTS_DB = [
+  { id: 'first_blood',   name: 'Pierwsza Krew',       icon: '🗡️', desc: 'Pokonaj pierwszego przeciwnika.' },
+  { id: 'boss_slayer',   name: 'Pogromca Strażników', icon: '💀', desc: 'Pokonaj pierwszego bossa regionu.' },
+  { id: 'secret_hunter', name: 'Łowca Sekretów',      icon: '🧱', desc: 'Odkryj ukrytą komnatę za zniszczalną ścianą.' },
+  { id: 'rich_hero',     name: 'Poszukiwacz Skarbów', icon: '💰', desc: 'Zgromadź 300 złotych monet.' },
+  { id: 'artifact_5',    name: 'Władca Artefaktów',   icon: '👑', desc: 'Zdobądź wszystkie 5 Starożytnych Artefaktów.' },
+  { id: 'malakor_bane',  name: 'Zbawca Świata',       icon: '🌟', desc: 'Pokonaj Czarnego Władcę Malakora.' }
+];
+
+// ============================================================================
+// 3. DEFINICJE 6 REGIONÓW ŚWIATA (POŁĄCZONYCH LOGICZNIE)
+// ============================================================================
+const REGIONS = [
+  {
+    id: 0,
+    key: 'forest',
+    name: 'Zaczarowany Las',
+    subtitle: 'Rozdział I — Szepty Pradawnych Drzew',
+    theme: 'forest',
+    bgTop: '#061a14',
+    bgBottom: '#133829',
+    groundColor: '#1e3a29',
+    grassColor: '#22c55e',
+    friction: 0.82,
+    windX: 0,
+    darkness: 0,
+    width: 3400,
+    height: 950,
+    spawnX: 120,
+    spawnY: 640,
+    bossName: 'PRADAWNY ENT',
+    bossReward: { item: 'art_wings', weapon: 'sword_forest', gold: 120, crystals: 2 },
+    storyIntro: 'Budzisz się na skraju Zaczarowanego Lasu. Pradawna magia spowiła krainę, a strażnik lasu oszalał od mroku.'
+  },
+  {
+    id: 1,
+    key: 'ruins',
+    name: 'Zapomniane Ruiny',
+    subtitle: 'Rozdział II — Świątynia Mechanizmów',
+    theme: 'ruins',
+    bgTop: '#1c1917',
+    bgBottom: '#3f362c',
+    groundColor: '#44403c',
+    grassColor: '#a8a29e',
+    friction: 0.84,
+    windX: 0,
+    darkness: 0.1,
+    width: 3600,
+    height: 950,
+    spawnX: 110,
+    spawnY: 640,
+    bossName: 'KAMIENNY KOLOS',
+    bossReward: { item: 'art_magnet', weapon: 'sword_runic', gold: 180, crystals: 2 },
+    storyIntro: 'Starożytne akwedukty i kamienne golemy strzegą przejścia ku północnym szczytom.'
+  },
+  {
+    id: 2,
+    key: 'ice',
+    name: 'Lodowa Kraina',
+    subtitle: 'Rozdział III — Szczyty Wiecznej Zimy',
+    theme: 'ice',
+    bgTop: '#082f49',
+    bgBottom: '#1e3a5f',
+    groundColor: '#38bdf8',
+    grassColor: '#e0f2fe',
+    friction: 0.94, // Śliska powierzchnia lodu!
+    windX: -0.05,
+    darkness: 0.05,
+    width: 3600,
+    height: 950,
+    spawnX: 110,
+    spawnY: 640,
+    bossName: 'KRÓLOWA MROZU',
+    bossReward: { item: 'art_mana', weapon: 'sword_frost', gold: 240, crystals: 3 },
+    storyIntro: 'Uważaj na śliski lód i spadające sople! W lodowej cytadeli czeka Królowa Mrozu.'
+  },
+  {
+    id: 3,
+    key: 'desert',
+    name: 'Pustynia Cieni',
+    subtitle: 'Rozdział IV — Burza Zapomnianych Piasków',
+    theme: 'desert',
+    bgTop: '#291509',
+    bgBottom: '#7c2d12',
+    groundColor: '#b45309',
+    grassColor: '#fbbf24',
+    friction: 0.80,
+    windX: -0.14, // Wiatr burzy piaskowej!
+    darkness: 0.08,
+    width: 3700,
+    height: 950,
+    spawnX: 110,
+    spawnY: 640,
+    bossName: 'WŁADCA PIASKÓW',
+    bossReward: { item: 'art_vamp', weapon: 'sword_sun', gold: 300, crystals: 3 },
+    storyIntro: 'Gorące wichry spowalniają marsz, a pod wydmami kryją się zapomniane grobowce.'
+  },
+  {
+    id: 4,
+    key: 'crystal',
+    name: 'Podziemia Kryształów',
+    subtitle: 'Rozdział V — Serce Ziemi',
+    theme: 'crystal',
+    bgTop: '#090514',
+    bgBottom: '#2e1065',
+    groundColor: '#3b0764',
+    grassColor: '#c084fc',
+    friction: 0.84,
+    windX: 0,
+    darkness: 0.58, // Dynamiczne oświetlenie w mrocznych jaskiniach!
+    width: 3700,
+    height: 950,
+    spawnX: 110,
+    spawnY: 640,
+    bossName: 'KRYSZTAŁOWY LEWIATAN',
+    bossReward: { item: 'art_sun', weapon: 'sword_crystal', gold: 380, crystals: 4 },
+    storyIntro: 'Głęboko pod ziemią kryształy rozświetlają mrok. Tutaj spoczywa ostatni klucz do Zamku.'
+  },
+  {
+    id: 5,
+    key: 'castle',
+    name: 'Zamek Czarnego Władcy',
+    subtitle: 'Finał — Tron Malakora',
+    theme: 'castle',
+    bgTop: '#09090b',
+    bgBottom: '#450a0a',
+    groundColor: '#27272a',
+    grassColor: '#ef4444',
+    friction: 0.83,
+    windX: 0,
+    darkness: 0.25,
+    width: 3500,
+    height: 950,
+    spawnX: 110,
+    spawnY: 640,
+    bossName: 'CZARNY WŁADCA MALAKOR',
+    bossReward: { item: null, weapon: 'sword_light', gold: 1000, crystals: 5 },
+    storyIntro: 'Mroczna forteca drży od potęgi Malakora. Czas rozstrzygnąć losy Zaginionego Świata!'
+  }
+];
+
+// ============================================================================
+// 4. STAN GRY I ZAPIS W LOCALSTORAGE
+// ============================================================================
+const SAVE_KEY = 'kroniki_zaginionego_swiata_save_v1';
+
+const defaultState = () => ({
+  started: false,
+  paused: false,
+  regionId: 0,
+  checkpoint: { regionId: 0, x: 120, y: 640 },
+  unlockedRegions: [0],
+  defeatedBosses: [],
+  openedChests: [],
+  brokenWalls: [],
+  activatedLevers: [],
+  achievements: [],
+  killsTotal: 0,
+  secretsFound: 0,
+  player: {
+    lvl: 1,
+    xp: 0,
+    xpNext: 100,
+    skillPoints: 1,
+    gold: 25,
+    crystals: 1,
+    hp: 100,
+    maxHp: 100,
+    mp: 50,
+    maxMp: 50,
+    equippedWeapon: 'sword_rusty',
+    equippedArmor: 'armor_traveler',
+    inventory: ['sword_rusty', 'armor_traveler'],
+    artifacts: [],
+    skills: {
+      max_hp: 0,
+      max_mp: 0,
+      sword_dmg: 0,
+      magic_dmg: 0,
+      dash_cd: 0,
+      crit_rate: 0
+    }
+  },
+  quests: [
+    {
+      id: 'main_campaign',
+      type: 'main',
+      title: 'Przebudzenie w Zaginionym Świecie',
+      desc: 'Pokonaj strażników 6 krain i zgładź Czarnego Władcę Malakora.',
+      progress: 0,
+      target: 6,
+      completed: false,
+      rewardText: 'Ocalenie Krainy'
+    },
+    {
+      id: 'side_forest',
+      type: 'side',
+      regionId: 0,
+      title: 'Zagrożenie w Gęstwinie',
+      desc: 'Leśny Pustelnik prosi o pokonanie 5 stworzeń w Zaczarowanym Lesie.',
+      accepted: false,
+      progress: 0,
+      target: 5,
+      completed: false,
+      claimed: false,
+      rewardGold: 90,
+      rewardCrystals: 1,
+      rewardText: '90 Złota + 1 Kryształ'
+    },
+    {
+      id: 'side_ruins',
+      type: 'side',
+      regionId: 1,
+      title: 'Echo Dawnych Królów',
+      desc: 'Otwórz 3 skrzynie ze skarbami i aktywuj dźwignię w Zapomnianych Ruinach.',
+      accepted: false,
+      progress: 0,
+      target: 3,
+      completed: false,
+      claimed: false,
+      rewardGold: 140,
+      rewardCrystals: 1,
+      rewardText: '140 Złota + 1 Kryształ'
+    },
+    {
+      id: 'side_desert',
+      type: 'side',
+      regionId: 3,
+      title: 'Klejnoty Pustyni',
+      desc: 'Wędrowny Archeolog szuka 2 ukrytych komnat za pękniętymi ścianami.',
+      accepted: false,
+      progress: 0,
+      target: 2,
+      completed: false,
+      claimed: false,
+      rewardGold: 220,
+      rewardCrystals: 2,
+      rewardText: '220 Złota + 2 Kryształy'
+    }
+  ],
+  settings: {
+    controlMode: 'joystick', // 'joystick' | 'dpad'
+    controlScale: 1.0,
+    controlOpacity: 0.85
+  }
+});
+
+let gameState = defaultState();
+
+function saveGame(showMsg = false) {
+  try {
+    const dataToSave = JSON.stringify(gameState);
+    localStorage.setItem(SAVE_KEY, dataToSave);
+    if (showMsg) showToast('💾 Postęp gry został zapisany!', 'success');
+  } catch (e) {
+    console.warn('Nie udało się zapisać gry:', e);
+  }
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    const fresh = defaultState();
+    gameState = {
+      ...fresh,
+      ...parsed,
+      player: { ...fresh.player, ...(parsed.player || {}), skills: { ...fresh.player.skills, ...(parsed.player?.skills || {}) } },
+      settings: { ...fresh.settings, ...(parsed.settings || {}) }
+    };
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ============================================================================
+// 5. KONFIGURACJA CANVAS I STEROWANIA (MULTI-TOUCH + KLAWIATURA)
+// ============================================================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let viewWidth = window.innerWidth;
+let viewHeight = window.innerHeight;
+
+function resizeCanvas() {
+  viewWidth = window.innerWidth;
+  viewHeight = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = viewWidth * dpr;
+  canvas.height = viewHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Stan wejść (klawiatura + dotyk)
+const input = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  jump: false,
+  jumpPressed: false,
+  attackPressed: false,
+  dashPressed: false,
+  block: false,
+  magicPressed: false,
+  interactPressed: false,
+  joyX: 0,
+  joyY: 0
+};
+
+// Obsługa klawiatury PC
+const keysDown = {};
+window.addEventListener('keydown', (e) => {
+  const code = e.code;
+  if (!keysDown[code]) {
+    if (code === 'Space' || code === 'KeyW' || code === 'ArrowUp') input.jumpPressed = true;
+    if (code === 'KeyJ' || code === 'KeyZ') input.attackPressed = true;
+    if (code === 'KeyK' || code === 'KeyX' || code === 'ShiftLeft') input.dashPressed = true;
+    if (code === 'KeyU' || code === 'KeyV') input.magicPressed = true;
+    if (code === 'KeyE' || code === 'KeyF') input.interactPressed = true;
+    if (code === 'KeyM' || code === 'Escape') {
+      if (gameState.started) toggleChronicleModal();
+    }
+  }
+  keysDown[code] = true;
+  updateKeyboardInputs();
+});
+
+window.addEventListener('keyup', (e) => {
+  keysDown[e.code] = false;
+  updateKeyboardInputs();
+});
+
+function updateKeyboardInputs() {
+  input.left = !!(keysDown['KeyA'] || keysDown['ArrowLeft']);
+  input.right = !!(keysDown['KeyD'] || keysDown['ArrowRight']);
+  input.up = !!(keysDown['KeyW'] || keysDown['ArrowUp']);
+  input.down = !!(keysDown['KeyS'] || keysDown['ArrowDown']);
+  input.jump = !!(keysDown['Space'] || keysDown['KeyW'] || keysDown['ArrowUp']);
+  input.block = !!(keysDown['KeyL'] || keysDown['KeyC']);
+}
+
+// Wielodotykowy Wirtualny Analog (Multi-touch Joystick)
+const joystickEl = document.getElementById('virtualJoystick');
+const knobEl = document.getElementById('joystickKnob');
+let joyTouchId = null;
+
+joystickEl.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  sound.init();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (joyTouchId === null) {
+      joyTouchId = t.identifier;
+      handleJoystickMove(t);
+    }
+  }
+}, { passive: false });
+
+joystickEl.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (t.identifier === joyTouchId) {
+      handleJoystickMove(t);
+    }
+  }
+}, { passive: false });
+
+const resetJoystick = (e) => {
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    if (e.changedTouches[i].identifier === joyTouchId) {
+      joyTouchId = null;
+      input.joyX = 0;
+      input.joyY = 0;
+      input.left = false;
+      input.right = false;
+      input.up = false;
+      input.down = false;
+      knobEl.style.transform = `translate(0px, 0px)`;
+    }
+  }
+};
+joystickEl.addEventListener('touchend', resetJoystick);
+joystickEl.addEventListener('touchcancel', resetJoystick);
+
+function handleJoystickMove(touch) {
+  const rect = joystickEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxR = rect.width * 0.36;
+
+  let dx = touch.clientX - cx;
+  let dy = touch.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+
+  knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+  input.joyX = dx / maxR;
+  input.joyY = dy / maxR;
+
+  input.left = input.joyX < -0.25;
+  input.right = input.joyX > 0.25;
+  input.up = input.joyY < -0.52;
+  input.down = input.joyY > 0.52;
+}
+
+// D-pad dotykowy
+document.querySelectorAll('#virtualDpad button').forEach(btn => {
+  const dir = btn.dataset.key;
+  btn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sound.init();
+    btn.classList.add('active');
+    input[dir] = true;
+  }, { passive: false });
+  const endDpad = (e) => {
+    e.preventDefault();
+    btn.classList.remove('active');
+    input[dir] = false;
+  };
+  btn.addEventListener('touchend', endDpad);
+  btn.addEventListener('touchcancel', endDpad);
+});
+
+// Przyciski akcji po prawej stronie (Multi-touch)
+function bindTouchAction(id, onPress, onRelease = null) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sound.init();
+    el.classList.add('active');
+    onPress();
+  }, { passive: false });
+  const endFn = (e) => {
+    e.preventDefault();
+    el.classList.remove('active');
+    if (onRelease) onRelease();
+  };
+  el.addEventListener('touchend', endFn);
+  el.addEventListener('touchcancel', endFn);
+
+  // Również obsługa myszy do testowania na desktopie
+  el.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    sound.init();
+    onPress();
+  });
+  el.addEventListener('mouseup', () => { if (onRelease) onRelease(); });
+}
+
+bindTouchAction('btnTouchJump', () => { input.jump = true; input.jumpPressed = true; }, () => { input.jump = false; });
+bindTouchAction('btnTouchAttack', () => { input.attackPressed = true; });
+bindTouchAction('btnTouchDash', () => { input.dashPressed = true; });
+bindTouchAction('btnTouchBlock', () => { input.block = true; }, () => { input.block = false; });
+bindTouchAction('btnTouchMagic', () => { input.magicPressed = true; });
+bindTouchAction('btnTouchInteract', () => { input.interactPressed = true; });
+
+function applyControlSettings() {
+  const scale = gameState.settings.controlScale || 1.0;
+  const opacity = gameState.settings.controlOpacity || 0.85;
+  const mode = gameState.settings.controlMode || 'joystick';
+
+  const leftZone = document.getElementById('leftControlZone');
+  const rightZone = document.getElementById('rightControlZone');
+  const joy = document.getElementById('virtualJoystick');
+  const dpad = document.getElementById('virtualDpad');
+
+  leftZone.style.transform = `scale(${scale})`;
+  leftZone.style.transformOrigin = 'bottom left';
+  leftZone.style.opacity = opacity;
+
+  rightZone.style.transform = `scale(${scale})`;
+  rightZone.style.transformOrigin = 'bottom right';
+  rightZone.style.opacity = opacity;
+
+  if (mode === 'dpad') {
+    joy.classList.add('hidden');
+    dpad.classList.remove('hidden');
+  } else {
+    joy.classList.remove('hidden');
+    dpad.classList.add('hidden');
+  }
+}
+
+// ============================================================================
+// 6. OBIEKTY ŚWIATA, BOHATERA, PRZECIWNIKÓW I BOSSÓW
+// ============================================================================
+let world = {
+  platforms: [],
+  movingPlatforms: [],
+  ladders: [],
+  spikes: [],
+  chests: [],
+  breakableWalls: [],
+  levers: [],
+  gates: [],
+  checkpoints: [],
+  portals: [],
+  npcs: [],
+  enemies: [],
+  boss: null,
+  projectiles: [],
+  pickups: [],
+  particles: [],
+  floatingTexts: [],
+  lights: []
+};
+
+const player = {
+  x: 120,
+  y: 640,
+  w: 34,
+  h: 52,
+  vx: 0,
+  vy: 0,
+  facing: 1,
+  onGround: false,
+  onLadder: false,
+  jumpsLeft: 1,
+  coyoteTimer: 0,
+  invulnTimer: 0,
+  attackTimer: 0,
+  attackCooldown: 0,
+  attackCombo: 0,
+  comboResetTimer: 0,
+  dashTimer: 0,
+  dashCooldown: 0,
+  isBlocking: false,
+  animFrame: 0,
+  animTimer: 0,
+  afterimages: []
+};
+
+const camera = {
+  x: 0,
+  y: 0,
+  shake: 0
+};
+
+// Pomocnicze funkcje statystyk gracza
+function getPlayerMaxHp() {
+  const armor = ITEMS_DB[gameState.player.equippedArmor] || ITEMS_DB.armor_traveler;
+  const skillBonus = gameState.player.skills.max_hp * 25;
+  return 100 + (gameState.player.lvl - 1) * 15 + armor.hp + skillBonus;
+}
+
+function getPlayerMaxMp() {
+  const skillBonus = gameState.player.skills.max_mp * 15;
+  return 50 + (gameState.player.lvl - 1) * 8 + skillBonus;
+}
+
+function getPlayerAttackDamage() {
+  const weapon = ITEMS_DB[gameState.player.equippedWeapon] || ITEMS_DB.sword_rusty;
+  const skillMult = 1 + gameState.player.skills.sword_dmg * 0.15;
+  const lvlBonus = (gameState.player.lvl - 1) * 3;
+  return Math.round((weapon.atk + lvlBonus) * skillMult);
+}
+
+function getPlayerMagicDamage() {
+  const base = 24 + (gameState.player.lvl - 1) * 5;
+  const skillMult = 1 + gameState.player.skills.magic_dmg * 0.20;
+  const artMult = gameState.player.artifacts.includes('art_sun') ? 1.5 : 1.0;
+  return Math.round(base * skillMult * artMult);
+}
+
+function getPlayerDefense() {
+  const armor = ITEMS_DB[gameState.player.equippedArmor] || ITEMS_DB.armor_traveler;
+  return armor.def + Math.floor(gameState.player.lvl / 2);
+}
+
+function getPlayerCritChance() {
+  const weapon = ITEMS_DB[gameState.player.equippedWeapon] || ITEMS_DB.sword_rusty;
+  return Math.min(0.75, weapon.crit + gameState.player.skills.crit_rate * 0.06);
+}
+
+function hasDoubleJump() {
+  return gameState.player.artifacts.includes('art_wings');
+}
+
+// ============================================================================
+// 7. GENERATOR POZIOMÓW DLA KAŻDEGO Z 6 REGIONÓW
+// ============================================================================
+function buildRegionLevel(regionId, spawnOverride = null) {
+  const reg = REGIONS[regionId];
+  gameState.regionId = regionId;
+  if (!gameState.unlockedRegions.includes(regionId)) {
+    gameState.unlockedRegions.push(regionId);
+  }
+
+  world = {
+    platforms: [],
+    movingPlatforms: [],
+    ladders: [],
+    spikes: [],
+    chests: [],
+    breakableWalls: [],
+    levers: [],
+    gates: [],
+    checkpoints: [],
+    portals: [],
+    npcs: [],
+    enemies: [],
+    boss: null,
+    projectiles: [],
+    pickups: [],
+    particles: [],
+    floatingTexts: [],
+    lights: []
+  };
+
+  const W = reg.width;
+  const H = reg.height;
+  const floorY = 760;
+
+  // Granice mapy
+  world.platforms.push({ x: -50, y: 0, w: 50, h: H, type: 'wall' });
+  world.platforms.push({ x: W, y: 0, w: 50, h: H, type: 'wall' });
+
+  // Główna podłoga z przepaściami (aby platformówka była ciekawa)
+  const pits = [
+    { start: 780, end: 910 },
+    { start: 1620, end: 1770 },
+    { start: 2380, end: 2530 }
+  ];
+
+  let curX = 0;
+  pits.forEach(pit => {
+    world.platforms.push({ x: curX, y: floorY, w: pit.start - curX, h: 220, type: 'ground' });
+    // Kolce lub lawa na dnie przepaści
+    world.spikes.push({ x: pit.start, y: floorY + 135, w: pit.end - pit.start, h: 35, lethal: true });
+    curX = pit.end;
+  });
+  world.platforms.push({ x: curX, y: floorY, w: W - curX, h: 220, type: 'ground' });
+
+  // Unikalna architektura i platformy dla każdego regionu
+  if (regionId === 0) {
+    // REGION 1: ZACZAROWANY LAS
+    world.platforms.push(
+      { x: 280, y: 650, w: 160, h: 24, type: 'plat' },
+      { x: 500, y: 550, w: 180, h: 24, type: 'plat' },
+      { x: 750, y: 640, w: 190, h: 24, type: 'plat' },
+      { x: 1020, y: 620, w: 220, h: 24, type: 'plat' },
+      { x: 1280, y: 500, w: 200, h: 24, type: 'plat' },
+      { x: 1580, y: 630, w: 210, h: 24, type: 'plat' },
+      // Ukryta jaskinia za zniszczalną ścianą na górze (x: 1850..2150)
+      { x: 1820, y: 420, w: 360, h: 24, type: 'plat' },
+      { x: 1820, y: 260, w: 360, h: 24, type: 'plat' },
+      { x: 2160, y: 260, w: 24, h: 184, type: 'wall' },
+      { x: 2220, y: 620, w: 200, h: 24, type: 'plat' },
+      { x: 2620, y: 640, w: 180, h: 24, type: 'plat' }
+    );
+    world.ladders.push(
+      { x: 560, y: 550, w: 36, h: 210 },
+      { x: 1350, y: 500, w: 36, h: 260 }
+    );
+    world.spikes.push({ x: 1120, y: floorY - 22, w: 90, h: 22 });
+
+    // Zniszczalna ściana do sekretnej jaskini
+    if (!gameState.brokenWalls.includes('wall_0_1')) {
+      world.breakableWalls.push({ id: 'wall_0_1', x: 1830, y: 284, w: 32, h: 136, hp: 30, maxHp: 30 });
+    }
+
+    // Skrzynie
+    world.chests.push(
+      { id: 'chest_0_1', x: 540, y: 514, gold: 45, crystals: 1, item: null, rare: false },
+      { id: 'chest_0_secret', x: 2070, y: 384, gold: 100, crystals: 1, item: 'armor_guardian', rare: true },
+      { id: 'chest_0_2', x: 2680, y: 604, gold: 60, crystals: 0, item: null, rare: false }
+    );
+
+    // NPC Leśny Pustelnik
+    world.npcs.push({
+      id: 'npc_hermit',
+      name: 'Leśny Pustelnik Eldrin',
+      avatar: '🧙‍♂️',
+      x: 360,
+      y: floorY - 54,
+      questId: 'side_forest',
+      introText: 'Witaj, młody odkrywcо! Ciemność spowiła nasz las, a Pradawny Ent wpadł w szał na wschodzie. Pomóż oczyścić okolicę z dzikich stworzeń!',
+      progressText: 'Dzikie wilki i duchy wciąż krążą po lesie. Pokonaj ich jeszcze trochę, a nagrodzę Cię!',
+      doneText: 'Wspaniale! Las znów oddycha spokojniej. Przyjmij tę nagrodę i ruszaj na wschód!'
+    });
+
+  } else if (regionId === 1) {
+    // REGION 2: ZAPOMNIANE RUINY (Dźwignia, brama, ruchome platformy)
+    world.platforms.push(
+      { x: 260, y: 630, w: 180, h: 24, type: 'plat' },
+      { x: 520, y: 520, w: 180, h: 24, type: 'plat' },
+      { x: 1040, y: 620, w: 200, h: 24, type: 'plat' },
+      { x: 1320, y: 490, w: 220, h: 24, type: 'plat' },
+      { x: 1920, y: 610, w: 200, h: 24, type: 'plat' },
+      // Sekretna komnata na dole/boku
+      { x: 2150, y: 460, w: 300, h: 24, type: 'plat' },
+      { x: 2150, y: 310, w: 300, h: 24, type: 'plat' }
+    );
+    world.movingPlatforms.push(
+      { x: 770, y: 630, w: 130, h: 20, startX: 770, endX: 930, startY: 630, endY: 630, speed: 1.5, dir: 1 },
+      { x: 1600, y: 650, w: 140, h: 20, startX: 1600, endX: 1780, startY: 650, endY: 540, speed: 1.6, dir: 1 }
+    );
+    world.ladders.push({ x: 580, y: 520, w: 36, h: 240 });
+
+    // Zagadka z dźwignią otwierającą bramę przy x=1500
+    const leverOpen = gameState.activatedLevers.includes('lever_1_1');
+    world.levers.push({ id: 'lever_1_1', x: 1380, y: 454, activated: leverOpen, targetGate: 'gate_1_1' });
+    world.gates.push({ id: 'gate_1_1', x: 1510, y: 580, w: 28, h: 180, open: leverOpen });
+
+    if (!gameState.brokenWalls.includes('wall_1_1')) {
+      world.breakableWalls.push({ id: 'wall_1_1', x: 2160, y: 334, w: 32, h: 126, hp: 40, maxHp: 40 });
+    }
+
+    world.chests.push(
+      { id: 'chest_1_1', x: 320, y: 594, gold: 70, crystals: 1, item: null, rare: false },
+      { id: 'chest_1_2', x: 1450, y: 454, gold: 80, crystals: 0, item: null, rare: false },
+      { id: 'chest_1_secret', x: 2370, y: 424, gold: 130, crystals: 1, item: null, rare: true }
+    );
+
+    world.npcs.push({
+      id: 'npc_scholar',
+      name: 'Kronikarz Valen',
+      avatar: '📜',
+      x: 240,
+      y: floorY - 54,
+      questId: 'side_ruins',
+      introText: 'Te ruiny kryją mechanizmy dawnej cywilizacji. Użyj dźwigni na wyższych tarasach, by otworzyć bramę i zbierz skarby z 3 skrzyń!',
+      progressText: 'Szukaj skrzyń w zakamarkach świątyni — pamiętaj też o kruszących się murach!',
+      doneText: 'Niesamowite znaleziska! Oto obiecane złoto i kryształ mocy.'
+    });
+
+  } else if (regionId === 2) {
+    // REGION 3: LODOWA KRAINA
+    world.platforms.push(
+      { x: 260, y: 630, w: 210, h: 24, type: 'plat' },
+      { x: 540, y: 510, w: 210, h: 24, type: 'plat' },
+      { x: 1020, y: 630, w: 240, h: 24, type: 'plat' },
+      { x: 1340, y: 500, w: 220, h: 24, type: 'plat' },
+      { x: 1860, y: 600, w: 240, h: 24, type: 'plat' },
+      { x: 2140, y: 470, w: 280, h: 24, type: 'plat' },
+      { x: 2140, y: 320, w: 280, h: 24, type: 'plat' }
+    );
+    world.movingPlatforms.push(
+      { x: 770, y: 620, w: 140, h: 20, startX: 770, endX: 930, startY: 620, endY: 620, speed: 1.8, dir: 1 },
+      { x: 1610, y: 620, w: 150, h: 20, startX: 1610, endX: 1790, startY: 620, endY: 620, speed: 1.9, dir: 1 }
+    );
+    world.spikes.push(
+      { x: 1120, y: floorY - 22, w: 100, h: 22 },
+      { x: 1940, y: floorY - 22, w: 100, h: 22 }
+    );
+    if (!gameState.brokenWalls.includes('wall_2_1')) {
+      world.breakableWalls.push({ id: 'wall_2_1', x: 2380, y: 344, w: 32, h: 126, hp: 50, maxHp: 50 });
+    }
+    world.chests.push(
+      { id: 'chest_2_1', x: 600, y: 474, gold: 100, crystals: 1, item: null, rare: false },
+      { id: 'chest_2_secret', x: 2200, y: 434, gold: 150, crystals: 1, item: 'armor_frost', rare: true }
+    );
+
+  } else if (regionId === 3) {
+    // REGION 4: PUSTYNIA CIENI
+    world.platforms.push(
+      { x: 280, y: 630, w: 190, h: 24, type: 'plat' },
+      { x: 540, y: 520, w: 190, h: 24, type: 'plat' },
+      { x: 1020, y: 620, w: 220, h: 24, type: 'plat' },
+      { x: 1300, y: 480, w: 240, h: 24, type: 'plat' },
+      { x: 1880, y: 610, w: 220, h: 24, type: 'plat' },
+      { x: 2150, y: 470, w: 260, h: 24, type: 'plat' },
+      { x: 2150, y: 320, w: 260, h: 24, type: 'plat' }
+    );
+    world.movingPlatforms.push(
+      { x: 770, y: 630, w: 140, h: 20, startX: 770, endX: 930, startY: 630, endY: 630, speed: 1.7, dir: 1 },
+      { x: 1610, y: 630, w: 150, h: 20, startX: 1610, endX: 1790, startY: 630, endY: 520, speed: 1.8, dir: 1 }
+    );
+    world.ladders.push({ x: 1380, y: 480, w: 36, h: 280 });
+    if (!gameState.brokenWalls.includes('wall_3_1')) {
+      world.breakableWalls.push({ id: 'wall_3_1', x: 2160, y: 344, w: 32, h: 126, hp: 55, maxHp: 55 });
+    }
+    world.chests.push(
+      { id: 'chest_3_1', x: 590, y: 484, gold: 130, crystals: 1, item: null, rare: false },
+      { id: 'chest_3_secret', x: 2330, y: 434, gold: 180, crystals: 1, item: 'armor_shadow', rare: true }
+    );
+    world.npcs.push({
+      id: 'npc_archaeologist',
+      name: 'Archeolog Tariq',
+      avatar: '👳‍♂️',
+      x: 340,
+      y: floorY - 54,
+      questId: 'side_desert',
+      introText: 'Burza piaskowa spycha każdego wędrowca! Szukam dowodów na ukryte komnaty za pękniętymi ścianami w całym świecie. Zniszcz choć 2 takie ściany!',
+      progressText: 'Uderzaj mieczem w popękane, podświetlone ściany w ruinach, lesie lub na pustyni!',
+      doneText: 'Twoje odkrycia zmienią historię! Przyjmij ten hojny dar.'
+    });
+
+  } else if (regionId === 4) {
+    // REGION 5: PODZIEMIA KRYSZTAŁÓW
+    world.platforms.push(
+      { x: 260, y: 620, w: 180, h: 24, type: 'plat' },
+      { x: 520, y: 490, w: 190, h: 24, type: 'plat' },
+      { x: 1020, y: 610, w: 220, h: 24, type: 'plat' },
+      { x: 1320, y: 470, w: 220, h: 24, type: 'plat' },
+      { x: 1860, y: 590, w: 220, h: 24, type: 'plat' },
+      { x: 2140, y: 450, w: 280, h: 24, type: 'plat' },
+      { x: 2140, y: 300, w: 280, h: 24, type: 'plat' }
+    );
+    world.movingPlatforms.push(
+      { x: 770, y: 620, w: 140, h: 20, startX: 770, endX: 930, startY: 620, endY: 620, speed: 2.0, dir: 1 },
+      { x: 1610, y: 620, w: 150, h: 20, startX: 1610, endX: 1790, startY: 620, endY: 620, speed: 2.0, dir: 1 }
+    );
+    world.spikes.push({ x: 1120, y: floorY - 22, w: 110, h: 22 });
+    if (!gameState.brokenWalls.includes('wall_4_1')) {
+      world.breakableWalls.push({ id: 'wall_4_1', x: 2150, y: 324, w: 32, h: 126, hp: 65, maxHp: 65 });
+    }
+    world.chests.push(
+      { id: 'chest_4_1', x: 570, y: 454, gold: 160, crystals: 2, item: null, rare: false },
+      { id: 'chest_4_secret', x: 2340, y: 414, gold: 220, crystals: 2, item: 'armor_ancient', rare: true }
+    );
+
+  } else if (regionId === 5) {
+    // REGION 6: ZAMEK CZARNEGO WŁADCY
+    world.platforms.push(
+      { x: 270, y: 620, w: 180, h: 24, type: 'plat' },
+      { x: 520, y: 500, w: 180, h: 24, type: 'plat' },
+      { x: 1020, y: 610, w: 220, h: 24, type: 'plat' },
+      { x: 1320, y: 480, w: 220, h: 24, type: 'plat' },
+      { x: 1880, y: 600, w: 220, h: 24, type: 'plat' }
+    );
+    world.movingPlatforms.push(
+      { x: 770, y: 620, w: 140, h: 20, startX: 770, endX: 930, startY: 620, endY: 620, speed: 2.1, dir: 1 },
+      { x: 1610, y: 620, w: 150, h: 20, startX: 1610, endX: 1790, startY: 620, endY: 620, speed: 2.1, dir: 1 }
+    );
+    world.spikes.push(
+      { x: 1120, y: floorY - 22, w: 110, h: 22 },
+      { x: 1940, y: floorY - 22, w: 110, h: 22 }
+    );
+    world.chests.push(
+      { id: 'chest_5_1', x: 570, y: 464, gold: 250, crystals: 2, item: null, rare: true }
+    );
+  }
+
+  // Ogniska / Punkty Kontrolne (Start i przed Areną Bossa)
+  world.checkpoints.push(
+    { id: `cp_${regionId}_start`, x: 140, y: floorY - 46, active: true },
+    { id: `cp_${regionId}_boss`,  x: 2450, y: floorY - 46, active: false }
+  );
+
+  // Portale przejścia między sąsiednimi regionami
+  if (regionId > 0) {
+    world.portals.push({
+      x: 35,
+      y: floorY - 90,
+      w: 44,
+      h: 90,
+      targetRegion: regionId - 1,
+      label: `← ${REGIONS[regionId - 1].name}`,
+      spawnSide: 'right'
+    });
+  }
+  if (regionId < REGIONS.length - 1) {
+    world.portals.push({
+      x: W - 95,
+      y: floorY - 90,
+      w: 44,
+      h: 90,
+      targetRegion: regionId + 1,
+      label: `${REGIONS[regionId + 1].name} →`,
+      spawnSide: 'left',
+      requiresBoss: true
+    });
+  }
+
+  // Generowanie Przeciwników dla danego regionu
+  const enemyConfigs = [
+    [
+      { type: 'wolf', name: 'Leśny Wilk', x: 640, hp: 42, dmg: 10, spd: 2.3, xp: 24, gold: 12 },
+      { type: 'spirit', name: 'Duch Kniei', x: 1150, hp: 50, dmg: 12, spd: 1.7, xp: 30, gold: 15 },
+      { type: 'wolf', name: 'Alfa Watahy', x: 1420, hp: 62, dmg: 14, spd: 2.5, xp: 35, gold: 18 },
+      { type: 'spirit', name: 'Strażnik Korzeni', x: 1960, hp: 65, dmg: 15, spd: 1.8, xp: 38, gold: 20 },
+      { type: 'wolf', name: 'Cienisty Wilk', x: 2260, hp: 60, dmg: 14, spd: 2.4, xp: 35, gold: 18 }
+    ],
+    [
+      { type: 'skeleton', name: 'Starożytny Szkielet', x: 620, hp: 75, dmg: 17, spd: 1.9, xp: 45, gold: 22 },
+      { type: 'golem', name: 'Kamienny Strażnik', x: 1140, hp: 115, dmg: 22, spd: 1.2, xp: 60, gold: 30 },
+      { type: 'skeleton', name: 'Łucznik Ruin', x: 1400, hp: 80, dmg: 18, spd: 2.0, xp: 48, gold: 25, ranged: true },
+      { type: 'golem', name: 'Runiczny Obrońca', x: 2020, hp: 130, dmg: 24, spd: 1.3, xp: 68, gold: 35 }
+    ],
+    [
+      { type: 'wolf', name: 'Wilk Śnieżny', x: 620, hp: 110, dmg: 24, spd: 2.7, xp: 72, gold: 34 },
+      { type: 'golem', name: 'Lodowy Golem', x: 1150, hp: 165, dmg: 30, spd: 1.3, xp: 90, gold: 45 },
+      { type: 'spirit', name: 'Zjawa Zamieci', x: 1430, hp: 125, dmg: 26, spd: 2.1, xp: 80, gold: 40, ranged: true },
+      { type: 'wolf', name: 'Biały Łowca', x: 2020, hp: 135, dmg: 28, spd: 2.8, xp: 85, gold: 42 }
+    ],
+    [
+      { type: 'assassin', name: 'Pustynny Skrytobójca', x: 630, hp: 150, dmg: 32, spd: 3.1, xp: 105, gold: 52 },
+      { type: 'scorpion', name: 'Olbrzymi Skorpion', x: 1160, hp: 195, dmg: 36, spd: 1.8, xp: 120, gold: 60 },
+      { type: 'assassin', name: 'Mistrz Wydm', x: 1420, hp: 165, dmg: 34, spd: 3.2, xp: 115, gold: 56, ranged: true },
+      { type: 'scorpion', name: 'Strażnik Oazy', x: 2040, hp: 210, dmg: 38, spd: 1.9, xp: 130, gold: 65 }
+    ],
+    [
+      { type: 'spider', name: 'Kryształowy Pająk', x: 630, hp: 210, dmg: 40, spd: 2.6, xp: 145, gold: 70 },
+      { type: 'spirit', name: 'Kryształowy Żywiołak', x: 1160, hp: 250, dmg: 44, spd: 2.0, xp: 165, gold: 80, ranged: true },
+      { type: 'spider', name: 'Jadowity Pełzacz', x: 1430, hp: 230, dmg: 42, spd: 2.8, xp: 155, gold: 75 },
+      { type: 'golem', name: 'Ametystowy Kolos', x: 2030, hp: 310, dmg: 48, spd: 1.4, xp: 190, gold: 95 }
+    ],
+    [
+      { type: 'knight', name: 'Rycerz Cienia', x: 630, hp: 290, dmg: 50, spd: 2.3, xp: 210, gold: 100 },
+      { type: 'spirit', name: 'Nekromanta Malakora', x: 1160, hp: 270, dmg: 54, spd: 2.0, xp: 225, gold: 110, ranged: true },
+      { type: 'knight', name: 'Gwardzista Tronu', x: 1440, hp: 330, dmg: 56, spd: 2.4, xp: 240, gold: 120 },
+      { type: 'knight', name: 'Kat Ciemności', x: 2030, hp: 360, dmg: 60, spd: 2.5, xp: 260, gold: 135 }
+    ]
+  ];
+
+  (enemyConfigs[regionId] || []).forEach((ec, idx) => {
+    world.enemies.push({
+      id: `enemy_${regionId}_${idx}`,
+      ...ec,
+      y: floorY - 50,
+      w: ec.type === 'golem' ? 48 : 38,
+      h: ec.type === 'golem' ? 62 : 48,
+      maxHp: ec.hp,
+      vx: 0,
+      vy: 0,
+      facing: -1,
+      patrolOrigin: ec.x,
+      attackCd: 0,
+      hurtTimer: 0,
+      slowTimer: 0
+    });
+  });
+
+  // Boss Regionu (jeśli jeszcze nie został pokonany)
+  if (!gameState.defeatedBosses.includes(regionId)) {
+    const bossHpList = [340, 560, 820, 1120, 1480, 2100];
+    const bossDmgList = [18, 25, 33, 42, 52, 64];
+    world.boss = {
+      regionId,
+      name: reg.bossName,
+      x: 3020,
+      y: floorY - 96,
+      w: 76,
+      h: 96,
+      hp: bossHpList[regionId],
+      maxHp: bossHpList[regionId],
+      dmg: bossDmgList[regionId],
+      vx: 0,
+      vy: 0,
+      facing: -1,
+      phase: 1,
+      active: false,
+      aiTimer: 60,
+      hurtTimer: 0,
+      arenaStartX: 2560
+    };
+  }
+
+  // Ustawienie pozycji startowej bohatera
+  if (spawnOverride) {
+    player.x = spawnOverride.x;
+    player.y = spawnOverride.y;
+  } else {
+    player.x = reg.spawnX;
+    player.y = reg.spawnY;
+  }
+  player.vx = 0;
+  player.vy = 0;
+  player.jumpsLeft = hasDoubleJump() ? 2 : 1;
+
+  camera.x = Math.max(0, player.x - viewWidth / 2);
+  camera.y = 0;
+
+  sound.startMusic(reg.theme);
+  updateHUD();
+}
+
+// ============================================================================
+// 8. SYSTEM POWIADOMIEŃ, OSIĄGNIĘĆ, DOŚWIADCZENIA I DIALOGÓW
+// ============================================================================
+function showToast(text, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  const colors = {
+    info: 'bg-slate-900/95 border-amber-500/80 text-amber-200',
+    success: 'bg-emerald-950/95 border-emerald-400 text-emerald-200',
+    danger: 'bg-rose-950/95 border-rose-500 text-rose-200',
+    legendary: 'bg-purple-950/95 border-amber-400 text-amber-300 shadow-amber-500/30'
+  };
+  el.className = `px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+  el.textContent = text;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(-10px)';
+    setTimeout(() => el.remove(), 300);
+  }, 2800);
+}
+
+function addFloatingText(x, y, text, color = '#fbbf24') {
+  world.floatingTexts.push({ x, y, text, color, life: 55, vy: -1.1 });
+}
+
+function spawnParticles(x, y, color, count = 12, speed = 4) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = (0.3 + Math.random() * 0.7) * speed;
+    world.particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd - 1,
+      size: 2 + Math.random() * 3.5,
+      color,
+      life: 24 + Math.random() * 24,
+      maxLife: 48
+    });
+  }
+}
+
+function unlockAchievement(id) {
+  if (gameState.achievements.includes(id)) return;
+  const ach = ACHIEVEMENTS_DB.find(a => a.id === id);
+  if (!ach) return;
+  gameState.achievements.push(id);
+  showToast(`🏆 Osiągnięcie: ${ach.name}!`, 'legendary');
+  sound.sfxLevelUp();
+}
+
+function gainXP(amount) {
+  const p = gameState.player;
+  p.xp += amount;
+  while (p.xp >= p.xpNext) {
+    p.xp -= p.xpNext;
+    p.lvl++;
+    p.xpNext = Math.round(p.xpNext * 1.32);
+    p.skillPoints += 1;
+    p.maxHp = getPlayerMaxHp();
+    p.maxMp = getPlayerMaxMp();
+    p.hp = p.maxHp;
+    p.mp = p.maxMp;
+    sound.sfxLevelUp();
+    showToast(`⭐ AWANS NA POZIOM ${p.lvl}! (+1 Punkt Umiejętności)`, 'legendary');
+    spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#fbbf24', 28, 5);
+  }
+  updateHUD();
+}
+
+function grantItem(itemId) {
+  if (!itemId || !ITEMS_DB[itemId]) return;
+  const item = ITEMS_DB[itemId];
+  const p = gameState.player;
+
+  if (item.type === 'artifact') {
+    if (!p.artifacts.includes(itemId)) {
+      p.artifacts.push(itemId);
+      showToast(`✨ Zdobyto Artefakt: ${item.name}!`, 'legendary');
+      if (p.artifacts.length >= 5) unlockAchievement('artifact_5');
+    }
+  } else {
+    if (!p.inventory.includes(itemId)) {
+      p.inventory.push(itemId);
+      // Automatyczne założenie lepszego przedmiotu
+      if (item.type === 'weapon') {
+        const curW = ITEMS_DB[p.equippedWeapon];
+        if (!curW || item.atk > curW.atk) p.equippedWeapon = itemId;
+      } else if (item.type === 'armor') {
+        const curA = ITEMS_DB[p.equippedArmor];
+        if (!curA || item.def > curA.def) {
+          p.equippedArmor = itemId;
+          p.maxHp = getPlayerMaxHp();
+          p.hp = Math.min(p.maxHp, p.hp + 40);
+        }
+      }
+      showToast(`🗡️ Nowy przedmiot: ${item.name}!`, 'success');
+    }
+  }
+}
+
+// ============================================================================
+// 9. LOGIKA WALKI, FIZYKI I INTERAKCJI W PĘTLI GRY
+// ============================================================================
+function damagePlayer(rawDmg, knockbackX = 0) {
+  if (player.invulnTimer > 0 || player.dashTimer > 0) return;
+
+  let dmg = Math.max(2, rawDmg - Math.floor(getPlayerDefense() * 0.65));
+
+  // Blokowanie tarczą!
+  if (player.isBlocking) {
+    dmg = Math.max(1, Math.round(dmg * 0.22));
+    sound.sfxBlock();
+    addFloatingText(player.x + 15, player.y - 10, `BLOK (-${dmg})`, '#60a5fa');
+    spawnParticles(player.x + player.w / 2, player.y + 24, '#60a5fa', 10, 3);
+    player.vx = knockbackX * 0.4;
+    player.invulnTimer = 24;
+  } else {
+    sound.sfxHit();
+    addFloatingText(player.x + 15, player.y - 10, `-${dmg}`, '#f43f5e');
+    spawnParticles(player.x + player.w / 2, player.y + 24, '#f43f5e', 14, 4);
+    player.vx = knockbackX;
+    player.vy = -4.5;
+    player.invulnTimer = 45;
+    camera.shake = 8;
+  }
+
+  gameState.player.hp = Math.max(0, gameState.player.hp - dmg);
+  updateHUD();
+
+  if (gameState.player.hp <= 0) {
+    handlePlayerDeath();
+  }
+}
+
+function handlePlayerDeath() {
+  showToast('💀 Poległeś! Odrodzenie przy ostatnim ognisku...', 'danger');
+  const cp = gameState.checkpoint;
+  gameState.player.hp = getPlayerMaxHp();
+  gameState.player.mp = getPlayerMaxMp();
+  player.invulnTimer = 60;
+  buildRegionLevel(cp.regionId, { x: cp.x, y: cp.y });
+}
+
+function performSwordAttack() {
+  if (player.attackCooldown > 0) return;
+  player.attackCombo = (player.attackCombo % 3) + 1;
+  player.comboResetTimer = 48;
+  player.attackTimer = 14;
+  player.attackCooldown = 18;
+  sound.sfxSword(player.attackCombo);
+
+  const reach = 68;
+  const hitBox = {
+    x: player.facing === 1 ? player.x + player.w - 6 : player.x - reach + 6,
+    y: player.y - 6,
+    w: reach,
+    h: player.h + 12
+  };
+
+  const baseDmg = getPlayerAttackDamage();
+  const comboMult = player.attackCombo === 3 ? 1.35 : 1.0;
+  const isFrostSword = gameState.player.equippedWeapon === 'sword_frost';
+
+  // Trafienie w zniszczalne ściany
+  world.breakableWalls.forEach(wall => {
+    if (rectsOverlap(hitBox, wall)) {
+      wall.hp -= baseDmg;
+      sound.sfxHit();
+      spawnParticles(wall.x + wall.w / 2, wall.y + wall.h / 2, '#a8a29e', 14, 4);
+      addFloatingText(wall.x, wall.y, `-${baseDmg}`, '#e2e8f0');
+      if (wall.hp <= 0) {
+        gameState.brokenWalls.push(wall.id);
+        gameState.secretsFound++;
+        unlockAchievement('secret_hunter');
+        showToast('🧱 Odkryto ukryte przejście!', 'legendary');
+        // Aktualizacja zadania pobocznego Archeologa
+        const qDesert = gameState.quests.find(q => q.id === 'side_desert');
+        if (qDesert && !qDesert.completed) {
+          qDesert.progress = Math.min(qDesert.target, gameState.secretsFound);
+          if (qDesert.progress >= qDesert.target) qDesert.completed = true;
+        }
+      }
+    }
+  });
+  world.breakableWalls = world.breakableWalls.filter(w => w.hp > 0);
+
+  // Trafienie w przeciwników
+  world.enemies.forEach(en => {
+    if (rectsOverlap(hitBox, en)) {
+      const isCrit = Math.random() < getPlayerCritChance();
+      const dmg = Math.round(baseDmg * comboMult * (isCrit ? 2 : 1));
+      en.hp -= dmg;
+      en.hurtTimer = 10;
+      en.vx = player.facing * 5.2;
+      if (isFrostSword) en.slowTimer = 150;
+
+      sound.sfxHit();
+      spawnParticles(en.x + en.w / 2, en.y + en.h / 2, isCrit ? '#fbbf24' : '#ef4444', 12, 4);
+      addFloatingText(en.x + 10, en.y - 8, isCrit ? `KRYTYK -${dmg}!` : `-${dmg}`, isCrit ? '#fde047' : '#fb923c');
+
+      if (en.hp <= 0) {
+        onEnemyKilled(en);
+      }
+    }
+  });
+  world.enemies = world.enemies.filter(e => e.hp > 0);
+
+  // Trafienie w Bossa
+  if (world.boss && world.boss.active && rectsOverlap(hitBox, world.boss)) {
+    const b = world.boss;
+    const isCrit = Math.random() < getPlayerCritChance();
+    const dmg = Math.round(baseDmg * comboMult * (isCrit ? 2 : 1));
+    b.hp -= dmg;
+    b.hurtTimer = 8;
+    sound.sfxHit();
+    spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#f97316', 14, 5);
+    addFloatingText(b.x + 25, b.y - 12, isCrit ? `KRYTYK -${dmg}!` : `-${dmg}`, isCrit ? '#fde047' : '#f87171');
+    checkBossStatus();
+  }
+}
+
+function performMagicCast() {
+  const manaCost = 15;
+  if (gameState.player.mp < manaCost) {
+    addFloatingText(player.x, player.y - 12, 'Brak Many!', '#38bdf8');
+    return;
+  }
+  gameState.player.mp -= manaCost;
+  sound.sfxMagic();
+  updateHUD();
+
+  const dmg = getPlayerMagicDamage();
+  world.projectiles.push({
+    owner: 'player',
+    x: player.facing === 1 ? player.x + player.w : player.x - 16,
+    y: player.y + 18,
+    vx: player.facing * 10.5,
+    vy: 0,
+    r: 11,
+    dmg,
+    color: '#38bdf8',
+    life: 75
+  });
+  spawnParticles(player.x + player.w / 2, player.y + 24, '#38bdf8', 10, 3);
+}
+
+function performDash() {
+  if (player.dashCooldown > 0 || player.dashTimer > 0) return;
+  const cdReduction = 1 - gameState.player.skills.dash_cd * 0.20;
+  player.dashTimer = 11;
+  player.dashCooldown = Math.round(48 * cdReduction);
+  player.vx = player.facing * 13.5;
+  player.vy = 0;
+  sound.sfxDash();
+  spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#34d399', 12, 3);
+}
+
+function onEnemyKilled(en) {
+  gameState.killsTotal++;
+  unlockAchievement('first_blood');
+
+  // Artefakt Wampiryzmu
+  if (gameState.player.artifacts.includes('art_vamp')) {
+    gameState.player.hp = Math.min(getPlayerMaxHp(), gameState.player.hp + 6);
+    addFloatingText(player.x, player.y - 22, '+6 HP', '#4ade80');
+  }
+
+  gainXP(en.xp);
+
+  // Upuszczenie monet
+  const coins = Math.max(2, Math.floor(en.gold / 6));
+  for (let i = 0; i < coins; i++) {
+    world.pickups.push({
+      type: 'gold',
+      val: Math.ceil(en.gold / coins),
+      x: en.x + en.w / 2,
+      y: en.y + 15,
+      vx: (Math.random() - 0.5) * 6,
+      vy: -3 - Math.random() * 4
+    });
+  }
+
+  // Zadanie poboczne w Lesie
+  if (gameState.regionId === 0) {
+    const qForest = gameState.quests.find(q => q.id === 'side_forest');
+    if (qForest && qForest.accepted && !qForest.completed) {
+      qForest.progress++;
+      if (qForest.progress >= qForest.target) {
+        qForest.completed = true;
+        showToast('📖 Zadanie ukończone! Wróć do Leśnego Pustelnika.', 'success');
+      }
+    }
+  }
+}
+
+function checkBossStatus() {
+  const b = world.boss;
+  if (!b) return;
+
+  // Zmiana faz walki Bossa
+  const hpRatio = b.hp / b.maxHp;
+  if (b.regionId === 5) {
+    if (hpRatio < 0.35 && b.phase < 3) {
+      b.phase = 3;
+      sound.sfxBossRoar();
+      camera.shake = 14;
+      showToast('🔥 MALAKOR WPADA W OSTATECZNĄ FURIĘ (FAZA III)!', 'danger');
+    } else if (hpRatio < 0.70 && b.phase < 2) {
+      b.phase = 2;
+      sound.sfxBossRoar();
+      camera.shake = 10;
+      showToast('⚡ MALAKOR PRZYWOŁUJE MOC CIEMNOŚCI (FAZA II)!', 'danger');
+    }
+  } else if (hpRatio < 0.50 && b.phase < 2) {
+    b.phase = 2;
+    sound.sfxBossRoar();
+    camera.shake = 10;
+    showToast(`💢 ${b.name} WCHODZI W FAZĘ II!`, 'danger');
+  }
+
+  if (b.hp <= 0) {
+    const reg = REGIONS[b.regionId];
+    gameState.defeatedBosses.push(b.regionId);
+    unlockAchievement('boss_slayer');
+    sound.sfxLevelUp();
+    camera.shake = 16;
+    spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '#fbbf24', 45, 7);
+
+    document.getElementById('bossHud').classList.add('hidden');
+    sound.startMusic(reg.theme);
+
+    // Nagrody za pokonanie Bossa
+    const rew = reg.bossReward;
+    gameState.player.gold += rew.gold;
+    gameState.player.crystals += rew.crystals;
+    if (gameState.player.gold >= 300) unlockAchievement('rich_hero');
+    if (rew.item) grantItem(rew.item);
+    if (rew.weapon) grantItem(rew.weapon);
+    gainXP(150 + b.regionId * 80);
+
+    // Aktualizacja głównej kampanii
+    const mainQ = gameState.quests.find(q => q.id === 'main_campaign');
+    if (mainQ) {
+      mainQ.progress = gameState.defeatedBosses.length;
+      if (mainQ.progress >= 6) mainQ.completed = true;
+    }
+
+    world.boss = null;
+    saveGame(false);
+
+    if (b.regionId === 5) {
+      unlockAchievement('malakor_bane');
+      setTimeout(() => showEndingScreen(), 1200);
+    } else {
+      showToast(`🏆 POKONANO: ${b.name}! Portal na wschodzie jest otwarty!`, 'legendary');
+    }
+  }
+}
+
+function handleInteract() {
+  const pBox = { x: player.x - 16, y: player.y - 10, w: player.w + 32, h: player.h + 20 };
+
+  // 1. Ogniska / Punkty kontrolne
+  for (const cp of world.checkpoints) {
+    if (rectsOverlap(pBox, { x: cp.x - 20, y: cp.y - 20, w: 60, h: 70 })) {
+      cp.active = true;
+      gameState.checkpoint = { regionId: gameState.regionId, x: cp.x, y: cp.y - 6 };
+      gameState.player.hp = getPlayerMaxHp();
+      gameState.player.mp = getPlayerMaxMp();
+      sound.sfxChest();
+      spawnParticles(cp.x + 12, cp.y + 20, '#f59e0b', 18, 4);
+      saveGame(true);
+      updateHUD();
+      return;
+    }
+  }
+
+  // 2. Skrzynie ze skarbami
+  for (const ch of world.chests) {
+    if (!gameState.openedChests.includes(ch.id) && rectsOverlap(pBox, { x: ch.x - 10, y: ch.y - 10, w: 54, h: 46 })) {
+      gameState.openedChests.push(ch.id);
+      sound.sfxChest();
+      gameState.player.gold += ch.gold;
+      gameState.player.crystals += ch.crystals;
+      if (gameState.player.gold >= 300) unlockAchievement('rich_hero');
+      if (ch.item) grantItem(ch.item);
+      spawnParticles(ch.x + 18, ch.y + 10, '#fbbf24', 22, 4.5);
+      showToast(`📦 Otwarto skrzynię! +${ch.gold} złota${ch.crystals ? `, +${ch.crystals} kryształ` : ''}`, 'success');
+
+      // Zadanie poboczne w ruinach
+      const qRuins = gameState.quests.find(q => q.id === 'side_ruins');
+      if (qRuins && !qRuins.completed) {
+        qRuins.progress = Math.min(qRuins.target, gameState.openedChests.length);
+        if (qRuins.progress >= qRuins.target) qRuins.completed = true;
+      }
+
+      saveGame(false);
+      updateHUD();
+      return;
+    }
+  }
+
+  // 3. Dźwignie
+  for (const lv of world.levers) {
+    if (rectsOverlap(pBox, { x: lv.x - 15, y: lv.y - 15, w: 55, h: 55 })) {
+      lv.activated = !lv.activated;
+      if (lv.activated && !gameState.activatedLevers.includes(lv.id)) {
+        gameState.activatedLevers.push(lv.id);
+      }
+      const gate = world.gates.find(g => g.id === lv.targetGate);
+      if (gate) gate.open = lv.activated;
+      sound.sfxBlock();
+      camera.shake = 5;
+      showToast(lv.activated ? '⚙️ Mechanizm aktywowany! Brama otwarta!' : '⚙️ Brama zamknięta.', 'info');
+      return;
+    }
+  }
+
+  // 4. NPC (Rozmowy i zadania)
+  for (const npc of world.npcs) {
+    if (rectsOverlap(pBox, { x: npc.x - 20, y: npc.y - 10, w: 76, h: 70 })) {
+      openNpcDialogue(npc);
+      return;
+    }
+  }
+
+  // 5. Portale przejścia między regionami
+  for (const portal of world.portals) {
+    if (rectsOverlap(pBox, portal)) {
+      if (portal.requiresBoss && !gameState.defeatedBosses.includes(gameState.regionId)) {
+        showToast(`🔒 Najpierw pokonaj strażnika: ${REGIONS[gameState.regionId].bossName}!`, 'danger');
+        return;
+      }
+      const targetReg = REGIONS[portal.targetRegion];
+      const spawnPos = portal.spawnSide === 'right'
+        ? { x: targetReg.width - 170, y: 640 }
+        : { x: 120, y: 640 };
+      showToast(`🌀 Podróż do: ${targetReg.name}`, 'info');
+      buildRegionLevel(portal.targetRegion, spawnPos);
+      saveGame(false);
+      return;
+    }
+  }
+}
+
+function openNpcDialogue(npc) {
+  const box = document.getElementById('dialogueBox');
+  const q = gameState.quests.find(quest => quest.id === npc.questId);
+
+  document.getElementById('dialogueAvatar').textContent = npc.avatar;
+  document.getElementById('dialogueSpeaker').textContent = npc.name;
+
+  const actionsEl = document.getElementById('dialogueActions');
+  actionsEl.innerHTML = '';
+
+  if (q && !q.accepted) {
+    document.getElementById('dialogueText').textContent = npc.introText;
+    const btnAccept = document.createElement('button');
+    btnAccept.className = 'px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm';
+    btnAccept.textContent = '✓ Przyjmij Zadanie';
+    btnAccept.onclick = () => {
+      q.accepted = true;
+      // Sprawdź czy warunek nie był już spełniony
+      if (q.id === 'side_ruins') q.progress = Math.min(q.target, gameState.openedChests.length);
+      if (q.id === 'side_desert') q.progress = Math.min(q.target, gameState.secretsFound);
+      if (q.progress >= q.target) q.completed = true;
+      showToast(`📖 Przyjęto zadanie: ${q.title}`, 'info');
+      box.classList.add('hidden');
+      updateHUD();
+    };
+    actionsEl.appendChild(btnAccept);
+  } else if (q && q.completed && !q.claimed) {
+    document.getElementById('dialogueText').textContent = npc.doneText;
+    const btnClaim = document.createElement('button');
+    btnClaim.className = 'px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm';
+    btnClaim.textContent = `🎁 Odbierz Nagrodę (${q.rewardText})`;
+    btnClaim.onclick = () => {
+      q.claimed = true;
+      gameState.player.gold += q.rewardGold || 0;
+      gameState.player.crystals += q.rewardCrystals || 0;
+      if (gameState.player.gold >= 300) unlockAchievement('rich_hero');
+      sound.sfxLevelUp();
+      showToast(`🎉 Otrzymano: ${q.rewardText}!`, 'legendary');
+      box.classList.add('hidden');
+      saveGame(false);
+      updateHUD();
+    };
+    actionsEl.appendChild(btnClaim);
+  } else if (q && q.claimed) {
+    document.getElementById('dialogueText').textContent = 'Dziękuję raz jeszcze za Twoją pomoc, bohaterze! Niech światło prowadzi Cię w dalszej drodze.';
+  } else {
+    document.getElementById('dialogueText').textContent = `${npc.progressText} (Postęp: ${q.progress}/${q.target})`;
+  }
+
+  const btnClose = document.createElement('button');
+  btnClose.className = 'px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm';
+  btnClose.textContent = 'Zamknij';
+  btnClose.onclick = () => box.classList.add('hidden');
+  actionsEl.appendChild(btnClose);
+
+  box.classList.remove('hidden');
+}
+
+// ============================================================================
+// 10. AKTUALIZACJA LOGIKI GRY (UPDATE LOOP)
+// ============================================================================
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function updateGame() {
+  if (!gameState.started || gameState.paused) return;
+
+  const reg = REGIONS[gameState.regionId];
+  const p = gameState.player;
+
+  // Regeneracja Many (przyspieszona przez artefakt Serce Kryształu)
+  const manaRegen = p.artifacts.includes('art_mana') ? 0.14 : 0.055;
+  if (p.mp < getPlayerMaxMp()) {
+    p.mp = Math.min(getPlayerMaxMp(), p.mp + manaRegen);
+  }
+
+  // Ruchome platformy
+  world.movingPlatforms.forEach(mp => {
+    const prevX = mp.x;
+    const prevY = mp.y;
+    mp.x += (mp.endX - mp.startX) !== 0 ? mp.speed * mp.dir : 0;
+    mp.y += (mp.endY - mp.startY) !== 0 ? mp.speed * mp.dir * 0.7 : 0;
+    if (mp.x >= mp.endX && mp.dir === 1) mp.dir = -1;
+    if (mp.x <= mp.startX && mp.dir === -1) mp.dir = 1;
+    mp.dx = mp.x - prevX;
+    mp.dy = mp.y - prevY;
+  });
+
+  // Sprawdzanie drabin / pnączy
+  player.onLadder = false;
+  for (const lad of world.ladders) {
+    if (rectsOverlap(player, lad)) {
+      player.onLadder = true;
+      break;
+    }
+  }
+
+  // Timery bohatera
+  if (player.invulnTimer > 0) player.invulnTimer--;
+  if (player.attackTimer > 0) player.attackTimer--;
+  if (player.attackCooldown > 0) player.attackCooldown--;
+  if (player.dashCooldown > 0) player.dashCooldown--;
+  if (player.comboResetTimer > 0) {
+    player.comboResetTimer--;
+    if (player.comboResetTimer === 0) player.attackCombo = 0;
+  }
+
+  player.isBlocking = input.block && player.onGround && player.dashTimer <= 0;
+
+  // Ruch poziomy
+  const moveAccel = player.onGround ? (reg.friction > 0.9 ? 0.45 : 1.05) : 0.85;
+  const maxSpeed = player.isBlocking ? 2.1 : 5.4;
+
+  if (player.dashTimer > 0) {
+    player.dashTimer--;
+    player.afterimages.push({ x: player.x, y: player.y, life: 10 });
+  } else {
+    if (input.left) {
+      player.vx -= moveAccel;
+      player.facing = -1;
+    } else if (input.right) {
+      player.vx += moveAccel;
+      player.facing = 1;
+    } else {
+      player.vx *= player.onGround ? reg.friction : 0.90;
+    }
+
+    // Wpływ wiatru (np. Pustynia Cieni)
+    if (reg.windX !== 0 && !player.onLadder) {
+      player.vx += reg.windX;
+    }
+
+    player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+  }
+
+  // Wspinaczka lub grawitacja
+  if (player.onLadder && (input.up || input.down)) {
+    player.vy = input.up ? -4.2 : 4.2;
+    player.jumpsLeft = hasDoubleJump() ? 2 : 1;
+  } else if (player.dashTimer <= 0) {
+    player.vy += 0.62; // Grawitacja
+    if (player.vy > 14) player.vy = 14;
+  }
+
+  // Skok i Podwójny Skok
+  if (player.onGround) {
+    player.coyoteTimer = 8;
+    player.jumpsLeft = hasDoubleJump() ? 2 : 1;
+  } else if (player.coyoteTimer > 0) {
+    player.coyoteTimer--;
+  }
+
+  if (input.jumpPressed) {
+    if (player.coyoteTimer > 0 || player.onLadder) {
+      player.vy = -12.4;
+      player.onGround = false;
+      player.coyoteTimer = 0;
+      player.jumpsLeft = hasDoubleJump() ? 1 : 0;
+      sound.sfxJump();
+      spawnParticles(player.x + player.w / 2, player.y + player.h, '#cbd5e1', 7, 2.5);
+    } else if (player.jumpsLeft > 0) {
+      player.vy = -11.4;
+      player.jumpsLeft--;
+      sound.sfxDoubleJump();
+      spawnParticles(player.x + player.w / 2, player.y + player.h, '#38bdf8', 12, 3.5);
+    }
+  }
+
+  // Akcje bojowe i interakcje
+  if (input.attackPressed) performSwordAttack();
+  if (input.magicPressed) performMagicCast();
+  if (input.dashPressed) performDash();
+  if (input.interactPressed) handleInteract();
+
+  // Zerowanie jednorazowych flag naciśnięcia
+  input.jumpPressed = false;
+  input.attackPressed = false;
+  input.dashPressed = false;
+  input.magicPressed = false;
+  input.interactPressed = false;
+
+  // Kolizje X
+  player.x += player.vx;
+  const allSolids = [
+    ...world.platforms,
+    ...world.breakableWalls,
+    ...world.gates.filter(g => !g.open)
+  ];
+
+  for (const s of allSolids) {
+    if (rectsOverlap(player, s)) {
+      if (player.vx > 0) player.x = s.x - player.w;
+      else if (player.vx < 0) player.x = s.x + s.w;
+      player.vx = 0;
+    }
+  }
+
+  // Kolizje Y
+  player.y += player.vy;
+  player.onGround = false;
+
+  for (const s of allSolids) {
+    if (rectsOverlap(player, s)) {
+      if (player.vy > 0) {
+        player.y = s.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+      } else if (player.vy < 0) {
+        player.y = s.y + s.h;
+        player.vy = 0;
+      }
+    }
+  }
+
+  // Kolizja z ruchomymi platformami
+  for (const mp of world.movingPlatforms) {
+    if (player.vy >= 0 &&
+        player.x + player.w > mp.x && player.x < mp.x + mp.w &&
+        player.y + player.h >= mp.y && player.y + player.h <= mp.y + mp.h + 14) {
+      player.y = mp.y - player.h;
+      player.vy = 0;
+      player.onGround = true;
+      player.x += mp.dx;
+    }
+  }
+
+  // Kolce i przepaście
+  for (const sp of world.spikes) {
+    if (rectsOverlap(player, sp)) {
+      if (sp.lethal) {
+        player.x = gameState.checkpoint.x;
+        player.y = gameState.checkpoint.y;
+        player.vy = 0;
+        damagePlayer(22, 0);
+      } else {
+        damagePlayer(14, player.facing * -5);
+      }
+    }
+  }
+
+  // Animacja kroku bohatera
+  if (Math.abs(player.vx) > 0.5 && player.onGround) {
+    player.animTimer++;
+    if (player.animTimer > 7) {
+      player.animTimer = 0;
+      player.animFrame = (player.animFrame + 1) % 4;
+    }
+  } else {
+    player.animFrame = 0;
+  }
+  player.afterimages.forEach(a => a.life--);
+  player.afterimages = player.afterimages.filter(a => a.life > 0);
+
+  // Aktualizacja przeciwników
+  updateEnemies();
+
+  // Aktualizacja Bossa
+  updateBoss();
+
+  // Aktualizacja pocisków
+  updateProjectiles();
+
+  // Aktualizacja przedmiotów do zebrania (monety)
+  updatePickups();
+
+  // Cząsteczki i pływające teksty
+  updateEffects();
+
+  // Sprawdzanie bliskości obiektu interaktywnego (dla przycisku dotykowego)
+  updateNearbyInteractionPrompt();
+
+  // Kamera podążająca płynnie za bohaterem
+  const targetCamX = Math.max(0, Math.min(reg.width - viewWidth, player.x + player.w / 2 - viewWidth * 0.42));
+  const targetCamY = Math.max(0, Math.min(reg.height - viewHeight, player.y - viewHeight * 0.62));
+  camera.x += (targetCamX - camera.x) * 0.12;
+  camera.y += (targetCamY - camera.y) * 0.10;
+  if (camera.shake > 0) camera.shake *= 0.85;
+}
+
+function updateEnemies() {
+  world.enemies.forEach(en => {
+    if (en.hurtTimer > 0) en.hurtTimer--;
+    if (en.slowTimer > 0) en.slowTimer--;
+    if (en.attackCd > 0) en.attackCd--;
+
+    const distToPlayer = (player.x + player.w / 2) - (en.x + en.w / 2);
+    const absDist = Math.abs(distToPlayer);
+    const spdMult = en.slowTimer > 0 ? 0.5 : 1.0;
+
+    if (absDist < 340) {
+      en.facing = distToPlayer >= 0 ? 1 : -1;
+      if (en.ranged && absDist < 280 && absDist > 110) {
+        en.vx *= 0.8;
+        if (en.attackCd <= 0) {
+          en.attackCd = 110;
+          world.projectiles.push({
+            owner: 'enemy',
+            x: en.x + en.w / 2,
+            y: en.y + 20,
+            vx: en.facing * 6.5,
+            vy: 0,
+            r: 8,
+            dmg: en.dmg,
+            color: '#f43f5e',
+            life: 90
+          });
+        }
+      } else {
+        en.vx = en.facing * en.spd * spdMult;
+      }
+    } else {
+      // Patrol wokół punktu startowego
+      if (en.x > en.patrolOrigin + 120) en.facing = -1;
+      if (en.x < en.patrolOrigin - 120) en.facing = 1;
+      en.vx = en.facing * (en.spd * 0.55) * spdMult;
+    }
+
+    en.vy += 0.6;
+    en.x += en.vx;
+    en.y += en.vy;
+
+    // Kolizja z podłogą
+    for (const s of world.platforms) {
+      if (rectsOverlap(en, s)) {
+        if (en.vy > 0 && en.y + en.h - en.vy <= s.y + 10) {
+          en.y = s.y - en.h;
+          en.vy = 0;
+        } else {
+          en.facing *= -1;
+          en.x += en.facing * 4;
+        }
+      }
+    }
+
+    // Kontakt z bohaterem
+    if (rectsOverlap(player, en)) {
+      damagePlayer(en.dmg, en.facing * 6);
+    }
+  });
+}
+
+function updateBoss() {
+  const b = world.boss;
+  if (!b) return;
+
+  // Aktywacja areny Bossa
+  if (!b.active && player.x > b.arenaStartX) {
+    b.active = true;
+    sound.sfxBossRoar();
+    sound.startMusic('boss');
+    document.getElementById('bossHud').classList.remove('hidden');
+    document.getElementById('bossNameText').textContent = b.name;
+    showToast(`⚔️ ROZPOCZYNA SIĘ WALKA: ${b.name}!`, 'danger');
+  }
+
+  if (!b.active) return;
+
+  // Zamknięcie areny za graczem podczas walki
+  if (player.x < b.arenaStartX) {
+    player.x = b.arenaStartX;
+  }
+
+  document.getElementById('bossPhaseText').textContent = b.phase === 3 ? 'FAZA III' : (b.phase === 2 ? 'FAZA II' : 'FAZA I');
+  document.getElementById('bossHpBar').style.width = `${Math.max(0, (b.hp / b.maxHp) * 100)}%`;
+
+  if (b.hurtTimer > 0) b.hurtTimer--;
+  b.aiTimer--;
+
+  const dist = (player.x + player.w / 2) - (b.x + b.w / 2);
+  b.facing = dist >= 0 ? 1 : -1;
+
+  const speedBonus = b.phase === 3 ? 1.55 : (b.phase === 2 ? 1.28 : 1.0);
+
+  if (b.aiTimer <= 0) {
+    const roll = Math.random();
+    if (roll < 0.45) {
+      // Szarża w stronę gracza
+      b.vx = b.facing * 7.2 * speedBonus;
+      b.vy = -5;
+      b.aiTimer = Math.round(75 / speedBonus);
+    } else if (roll < 0.82) {
+      // Salwa magicznych pocisków Bossa
+      const count = b.phase >= 2 ? 3 : 1;
+      for (let i = 0; i < count; i++) {
+        world.projectiles.push({
+          owner: 'enemy',
+          x: b.x + b.w / 2,
+          y: b.y + 35 + (i - 1) * 18,
+          vx: b.facing * (7.0 + i * 0.8),
+          vy: (i - 1) * 1.1,
+          r: 12,
+          dmg: b.dmg,
+          color: b.regionId === 2 ? '#38bdf8' : '#ef4444',
+          life: 110
+        });
+      }
+      b.aiTimer = Math.round(85 / speedBonus);
+    } else {
+      // Skok z falą uderzeniową (deszcz odłamków z góry)
+      b.vy = -11;
+      for (let i = 0; i < 3 + b.phase; i++) {
+        world.projectiles.push({
+          owner: 'enemy',
+          x: b.arenaStartX + 120 + Math.random() * 750,
+          y: 120,
+          vx: 0,
+          vy: 7.5,
+          r: 11,
+          dmg: Math.round(b.dmg * 0.85),
+          color: '#f97316',
+          life: 110
+        });
+      }
+      b.aiTimer = Math.round(95 / speedBonus);
+    }
+  }
+
+  b.vx *= 0.94;
+  b.vy += 0.6;
+  b.x += b.vx;
+  b.y += b.vy;
+
+  // Granice areny bossa
+  if (b.x < b.arenaStartX + 20) b.x = b.arenaStartX + 20;
+  if (b.x + b.w > REGIONS[b.regionId].width - 90) b.x = REGIONS[b.regionId].width - 90 - b.w;
+
+  for (const s of world.platforms) {
+    if (rectsOverlap(b, s) && b.vy > 0) {
+      b.y = s.y - b.h;
+      b.vy = 0;
+    }
+  }
+
+  if (rectsOverlap(player, b)) {
+    damagePlayer(b.dmg, b.facing * 8);
+  }
+}
+
+function updateProjectiles() {
+  world.projectiles.forEach(pr => {
+    pr.x += pr.vx;
+    pr.y += pr.vy;
+    pr.life--;
+
+    const box = { x: pr.x - pr.r, y: pr.y - pr.r, w: pr.r * 2, h: pr.r * 2 };
+
+    if (pr.owner === 'player') {
+      world.enemies.forEach(en => {
+        if (pr.life > 0 && rectsOverlap(box, en)) {
+          en.hp -= pr.dmg;
+          en.hurtTimer = 10;
+          pr.life = 0;
+          sound.sfxHit();
+          spawnParticles(pr.x, pr.y, '#38bdf8', 14, 4);
+          addFloatingText(en.x, en.y - 8, `-${pr.dmg}`, '#38bdf8');
+          if (en.hp <= 0) onEnemyKilled(en);
+        }
+      });
+      world.enemies = world.enemies.filter(e => e.hp > 0);
+
+      if (world.boss && world.boss.active && pr.life > 0 && rectsOverlap(box, world.boss)) {
+        world.boss.hp -= pr.dmg;
+        world.boss.hurtTimer = 8;
+        pr.life = 0;
+        sound.sfxHit();
+        spawnParticles(pr.x, pr.y, '#38bdf8', 16, 5);
+        addFloatingText(world.boss.x + 25, world.boss.y - 10, `-${pr.dmg}`, '#38bdf8');
+        checkBossStatus();
+      }
+    } else if (pr.owner === 'enemy') {
+      if (pr.life > 0 && rectsOverlap(box, player)) {
+        // Perfekcyjny blok odbija pocisk!
+        if (player.isBlocking) {
+          pr.owner = 'player';
+          pr.vx *= -1.4;
+          pr.dmg = getPlayerMagicDamage();
+          pr.color = '#60a5fa';
+          sound.sfxBlock();
+          addFloatingText(player.x, player.y - 16, 'ODBICIE!', '#60a5fa');
+        } else {
+          pr.life = 0;
+          damagePlayer(pr.dmg, pr.vx >= 0 ? 5 : -5);
+        }
+      }
+    }
+  });
+  world.projectiles = world.projectiles.filter(p => p.life > 0);
+}
+
+function updatePickups() {
+  const hasMagnet = gameState.player.artifacts.includes('art_magnet');
+  const magnetRange = hasMagnet ? 240 : 65;
+
+  world.pickups.forEach(pk => {
+    pk.vy += 0.45;
+    pk.x += pk.vx;
+    pk.y += pk.vy;
+    pk.vx *= 0.92;
+
+    for (const s of world.platforms) {
+      if (pk.y + 8 >= s.y && pk.y - 8 <= s.y + 15 && pk.x >= s.x && pk.x <= s.x + s.w && pk.vy > 0) {
+        pk.y = s.y - 8;
+        pk.vy = 0;
+      }
+    }
+
+    const dx = (player.x + player.w / 2) - pk.x;
+    const dy = (player.y + player.h / 2) - pk.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < magnetRange) {
+      pk.x += (dx / dist) * (hasMagnet ? 7.5 : 4.5);
+      pk.y += (dy / dist) * (hasMagnet ? 7.5 : 4.5);
+    }
+
+    if (dist < 28) {
+      pk.collected = true;
+      gameState.player.gold += pk.val;
+      if (gameState.player.gold >= 300) unlockAchievement('rich_hero');
+      sound.sfxCoin();
+      addFloatingText(pk.x, pk.y - 10, `+${pk.val}🪙`, '#fde047');
+      updateHUD();
+    }
+  });
+  world.pickups = world.pickups.filter(p => !p.collected);
+}
+
+function updateEffects() {
+  const reg = REGIONS[gameState.regionId];
+  // Atmosferyczne cząsteczki regionu
+  if (Math.random() < 0.35) {
+    const colors = {
+      forest: '#4ade80',
+      ruins: '#d6d3d1',
+      ice: '#e0f2fe',
+      desert: '#fbbf24',
+      crystal: '#e879f9',
+      castle: '#f87171'
+    };
+    world.particles.push({
+      x: camera.x + Math.random() * viewWidth,
+      y: camera.y + (reg.key === 'desert' ? Math.random() * viewHeight : -10),
+      vx: reg.key === 'desert' ? -4.5 : (Math.random() - 0.5) * 1.2,
+      vy: reg.key === 'desert' ? 0.5 : 1.1 + Math.random() * 1.4,
+      size: 2 + Math.random() * 2.5,
+      color: colors[reg.key] || '#ffffff',
+      life: 140,
+      maxLife: 140
+    });
+  }
+
+  world.particles.forEach(pt => {
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.life--;
+  });
+  world.particles = world.particles.filter(pt => pt.life > 0);
+
+  world.floatingTexts.forEach(ft => {
+    ft.y += ft.vy;
+    ft.life--;
+  });
+  world.floatingTexts = world.floatingTexts.filter(ft => ft.life > 0);
+}
+
+function updateNearbyInteractionPrompt() {
+  const btn = document.getElementById('btnTouchInteract');
+  const label = document.getElementById('btnInteractLabel');
+  const pBox = { x: player.x - 16, y: player.y - 10, w: player.w + 32, h: player.h + 20 };
+
+  let foundLabel = null;
+
+  for (const npc of world.npcs) {
+    if (rectsOverlap(pBox, { x: npc.x - 20, y: npc.y - 10, w: 76, h: 70 })) foundLabel = `Rozmawiaj (${npc.name.split(' ')[0]})`;
+  }
+  for (const ch of world.chests) {
+    if (!gameState.openedChests.includes(ch.id) && rectsOverlap(pBox, { x: ch.x - 10, y: ch.y - 10, w: 54, h: 46 })) foundLabel = 'Otwórz Skrzynię';
+  }
+  for (const lv of world.levers) {
+    if (rectsOverlap(pBox, { x: lv.x - 15, y: lv.y - 15, w: 55, h: 55 })) foundLabel = 'Przełącz Dźwignię';
+  }
+  for (const cp of world.checkpoints) {
+    if (rectsOverlap(pBox, { x: cp.x - 20, y: cp.y - 20, w: 60, h: 70 })) foundLabel = 'Odpocznij i Zapisz';
+  }
+  for (const pt of world.portals) {
+    if (rectsOverlap(pBox, pt)) foundLabel = pt.label;
+  }
+
+  if (foundLabel) {
+    label.textContent = foundLabel;
+    btn.classList.remove('hidden');
+  } else {
+    btn.classList.add('hidden');
+  }
+}
+
+// ============================================================================
+// 11. RENDEROWANIE GRAFIKI 2D (PARALAKSA, BOHATER, WROGOWIE, ŚWIATŁA)
+// ============================================================================
+function renderGame() {
+  const reg = REGIONS[gameState.regionId];
+
+  // Tło gradientowe nieba
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, viewHeight);
+  skyGrad.addColorStop(0, reg.bgTop);
+  skyGrad.addColorStop(1, reg.bgBottom);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+  // Wielowarstwowa paralaksa tła (góry, drzewa, filary, kryształy)
+  renderParallaxBackground(reg);
+
+  ctx.save();
+  const shakeX = camera.shake > 0.3 ? (Math.random() - 0.5) * camera.shake : 0;
+  const shakeY = camera.shake > 0.3 ? (Math.random() - 0.5) * camera.shake : 0;
+  ctx.translate(-camera.x + shakeX, -camera.y + shakeY);
+
+  // Drabiny i pnącza
+  world.ladders.forEach(lad => {
+    ctx.fillStyle = reg.key === 'forest' ? '#15803d' : '#92400e';
+    ctx.fillRect(lad.x + 4, lad.y, 5, lad.h);
+    ctx.fillRect(lad.x + lad.w - 9, lad.y, 5, lad.h);
+    for (let y = lad.y + 12; y < lad.y + lad.h; y += 20) {
+      ctx.fillRect(lad.x + 4, y, lad.w - 8, 4);
+    }
+  });
+
+  // Platformy i podłoże
+  world.platforms.forEach(plat => {
+    if (plat.x + plat.w < camera.x - 50 || plat.x > camera.x + viewWidth + 50) return;
+    ctx.fillStyle = reg.groundColor;
+    ctx.beginPath();
+    ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+    ctx.fill();
+
+    // Górna warstwa (trawa / śnieg / kamień / lawa)
+    ctx.fillStyle = reg.grassColor;
+    ctx.fillRect(plat.x, plat.y, plat.w, 6);
+  });
+
+  // Ruchome platformy
+  world.movingPlatforms.forEach(mp => {
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath();
+    ctx.roundRect(mp.x, mp.y, mp.w, mp.h, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  // Zniszczalne ściany (ukryte przejścia)
+  world.breakableWalls.forEach(wall => {
+    ctx.fillStyle = '#57534e';
+    ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.setLineDash([4, 4]);
+    ctx.strokeRect(wall.x + 2, wall.y + 2, wall.w - 4, wall.h - 4);
+    ctx.setLineDash([]);
+    // Pęknięcia
+    ctx.strokeStyle = '#1c1917';
+    ctx.beginPath();
+    ctx.moveTo(wall.x + 6, wall.y + 20);
+    ctx.lineTo(wall.x + 22, wall.y + 55);
+    ctx.lineTo(wall.x + 10, wall.y + 95);
+    ctx.stroke();
+  });
+
+  // Dźwignie i bramy
+  world.levers.forEach(lv => {
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(lv.x, lv.y + 26, 26, 10);
+    ctx.strokeStyle = lv.activated ? '#22c55e' : '#ef4444';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(lv.x + 13, lv.y + 26);
+    ctx.lineTo(lv.x + (lv.activated ? 24 : 2), lv.y + 4);
+    ctx.stroke();
+  });
+
+  world.gates.forEach(g => {
+    if (g.open) return;
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(g.x, g.y, g.w, g.h);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(g.x, g.y, g.w, g.h);
+  });
+
+  // Kolce i lawa
+  world.spikes.forEach(sp => {
+    if (sp.lethal) {
+      ctx.fillStyle = reg.key === 'castle' ? '#dc2626' : '#0f172a';
+      ctx.fillRect(sp.x, sp.y, sp.w, sp.h);
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      for (let sx = sp.x; sx < sp.x + sp.w; sx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(sx, sp.y + sp.h);
+        ctx.lineTo(sx + 7, sp.y);
+        ctx.lineTo(sx + 14, sp.y + sp.h);
+        ctx.fill();
+      }
+    }
+  });
+
+  // Ogniska / Punkty kontrolne
+  world.checkpoints.forEach(cp => {
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(cp.x + 4, cp.y + 36, 24, 10);
+    const flicker = Math.sin(Date.now() * 0.015) * 4;
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.arc(cp.x + 16, cp.y + 26, 12 + flicker * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(cp.x + 16, cp.y + 28, 6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Portale
+  world.portals.forEach(pt => {
+    const pulse = Math.sin(Date.now() * 0.008) * 5;
+    ctx.fillStyle = 'rgba(139, 92, 246, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(pt.x + pt.w / 2, pt.y + pt.h / 2, pt.w / 2 + pulse, pt.h / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = '#f3e8ff';
+    ctx.font = 'bold 11px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText(pt.label, pt.x + pt.w / 2, pt.y - 10);
+  });
+
+  // Skrzynie ze skarbami
+  world.chests.forEach(ch => {
+    const opened = gameState.openedChests.includes(ch.id);
+    ctx.fillStyle = ch.rare ? '#d97706' : '#92400e';
+    ctx.beginPath();
+    ctx.roundRect(ch.x, ch.y + (opened ? 10 : 0), 36, opened ? 26 : 36, 5);
+    ctx.fill();
+    ctx.strokeStyle = ch.rare ? '#fef08a' : '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  // NPC
+  world.npcs.forEach(npc => {
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.roundRect(npc.x, npc.y, 36, 54, 10);
+    ctx.fill();
+    ctx.font = '28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(npc.avatar, npc.x + 18, npc.y + 34);
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 11px Inter';
+    ctx.fillText(npc.name, npc.x + 18, npc.y - 10);
+  });
+
+  // Monety / Pickupy
+  world.pickups.forEach(pk => {
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(pk.x, pk.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  });
+
+  // Przeciwnicy
+  world.enemies.forEach(en => {
+    renderEnemy(en);
+  });
+
+  // Boss
+  if (world.boss) {
+    renderBoss(world.boss);
+  }
+
+  // Bohater (Gracz)
+  renderPlayer();
+
+  // Pociski
+  world.projectiles.forEach(pr => {
+    ctx.fillStyle = pr.color;
+    ctx.beginPath();
+    ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(pr.x, pr.y, pr.r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Cząsteczki i pływające liczby obrażeń
+  world.particles.forEach(pt => {
+    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+  });
+  ctx.globalAlpha = 1;
+
+  world.floatingTexts.forEach(ft => {
+    ctx.globalAlpha = Math.min(1, ft.life / 25);
+    ctx.font = 'bold 14px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#090b10';
+    ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  });
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+
+  // Dynamiczne oświetlenie w ciemnych jaskiniach (Podziemia Kryształów / Zamek)
+  if (reg.darkness > 0) {
+    renderDarknessOverlay(reg.darkness);
+  }
+}
+
+function renderParallaxBackground(reg) {
+  // Warstwa 1: Odległe góry / sylwetki
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  for (let i = 0; i < 12; i++) {
+    const px = ((i * 340 - camera.x * 0.2) % (viewWidth + 400)) - 200;
+    ctx.beginPath();
+    ctx.moveTo(px, viewHeight);
+    ctx.lineTo(px + 170, viewHeight * 0.35 + (i % 3) * 45);
+    ctx.lineTo(px + 360, viewHeight);
+    ctx.fill();
+  }
+
+  // Warstwa 2: Bliższe elementy regionu (drzewa, kolumny, kryształy)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+  for (let i = 0; i < 16; i++) {
+    const px = ((i * 240 - camera.x * 0.45) % (viewWidth + 300)) - 150;
+    ctx.fillRect(px, viewHeight * 0.28, 34, viewHeight * 0.72);
+  }
+}
+
+function renderPlayer() {
+  // Smugi po uniku
+  player.afterimages.forEach(ai => {
+    ctx.fillStyle = `rgba(52, 211, 153, ${ai.life / 25})`;
+    ctx.fillRect(ai.x, ai.y, player.w, player.h);
+  });
+
+  if (player.invulnTimer > 0 && Math.floor(player.invulnTimer / 4) % 2 === 0) return;
+
+  const armor = ITEMS_DB[gameState.player.equippedArmor] || ITEMS_DB.armor_traveler;
+  const weapon = ITEMS_DB[gameState.player.equippedWeapon] || ITEMS_DB.sword_rusty;
+
+  ctx.save();
+  ctx.translate(player.x + player.w / 2, player.y + player.h / 2);
+  ctx.scale(player.facing, 1);
+
+  // Peleryna
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.moveTo(-8, -12);
+  ctx.lineTo(-22 - Math.abs(player.vx) * 1.5, 18);
+  ctx.lineTo(-4, 16);
+  ctx.fill();
+
+  // Tułów (Zbroja)
+  ctx.fillStyle = armor.color;
+  ctx.beginPath();
+  ctx.roundRect(-12, -10, 24, 26, 6);
+  ctx.fill();
+
+  // Głowa i kaptur/hełm
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath();
+  ctx.arc(0, -18, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(3, -20, 4, 4); // Oko
+
+  // Nogi (animacja kroku)
+  const legOffset = player.animFrame === 1 ? 4 : (player.animFrame === 3 ? -4 : 0);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(-9 + legOffset, 15, 7, 11);
+  ctx.fillRect(2 - legOffset, 15, 7, 11);
+
+  // Tarcza (gdy blokuje)
+  if (player.isBlocking) {
+    ctx.fillStyle = '#3b82f6';
+    ctx.beginPath();
+    ctx.roundRect(12, -12, 8, 28, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Miecz i efekt cięcia
+  ctx.save();
+  const swingAngle = player.attackTimer > 0 ? (14 - player.attackTimer) * 0.22 - 0.8 : -0.35;
+  ctx.translate(10, 2);
+  ctx.rotate(swingAngle);
+  ctx.fillStyle = weapon.color;
+  ctx.fillRect(0, -3, 36, 6);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(-3, -7, 5, 14);
+  ctx.restore();
+
+  if (player.attackTimer > 0) {
+    ctx.strokeStyle = weapon.color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(12, 0, 46, -0.9, 0.9);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function renderEnemy(en) {
+  ctx.save();
+  ctx.translate(en.x + en.w / 2, en.y + en.h / 2);
+  if (en.hurtTimer > 0) ctx.filter = 'brightness(2.5)';
+
+  const colors = {
+    wolf: '#64748b',
+    spirit: '#34d399',
+    skeleton: '#e2e8f0',
+    golem: '#78716c',
+    assassin: '#7c3aed',
+    scorpion: '#d97706',
+    spider: '#c084fc',
+    knight: '#dc2626'
+  };
+
+  ctx.fillStyle = en.slowTimer > 0 ? '#38bdf8' : (colors[en.type] || '#ef4444');
+  ctx.beginPath();
+  ctx.roundRect(-en.w / 2, -en.h / 2, en.w, en.h, 8);
+  ctx.fill();
+
+  // Świecące oczy wroga
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(en.facing * 6 - 3, -en.h / 2 + 12, 6, 5);
+  ctx.restore();
+
+  // Pasek zdrowia nad przeciwnikiem
+  if (en.hp < en.maxHp) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(en.x, en.y - 10, en.w, 5);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(en.x, en.y - 10, en.w * Math.max(0, en.hp / en.maxHp), 5);
+  }
+}
+
+function renderBoss(b) {
+  ctx.save();
+  ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+  if (b.hurtTimer > 0) ctx.filter = 'brightness(2.5)';
+
+  const bossColors = ['#15803d', '#57534e', '#0284c7', '#b45309', '#7e22ce', '#991b1b'];
+  ctx.fillStyle = bossColors[b.regionId] || '#991b1b';
+  ctx.beginPath();
+  ctx.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 14);
+  ctx.fill();
+
+  ctx.strokeStyle = b.phase >= 2 ? '#fbbf24' : '#f87171';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Korona / Rogi Bossa
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.moveTo(-24, -b.h / 2);
+  ctx.lineTo(-14, -b.h / 2 - 18);
+  ctx.lineTo(0, -b.h / 2 - 6);
+  ctx.lineTo(14, -b.h / 2 - 18);
+  ctx.lineTo(24, -b.h / 2);
+  ctx.fill();
+
+  // Oczy Bossa
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(b.facing * 12 - 6, -24, 12, 8);
+  ctx.restore();
+}
+
+function renderDarknessOverlay(darknessAlpha) {
+  const px = player.x + player.w / 2 - camera.x;
+  const py = player.y + player.h / 2 - camera.y;
+  const grad = ctx.createRadialGradient(px, py, 65, px, py, 320);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  grad.addColorStop(1, `rgba(5, 3, 15, ${darknessAlpha})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, viewWidth, viewHeight);
+}
+
+// ============================================================================
+// 12. AKTUALIZACJA HUD I SYSTEM ZAKŁADEK KRONIKI
+// ============================================================================
+function updateHUD() {
+  const p = gameState.player;
+  const maxHp = getPlayerMaxHp();
+  const maxMp = getPlayerMaxMp();
+  const reg = REGIONS[gameState.regionId];
+
+  document.getElementById('hudLvlBadge').textContent = `POZ ${p.lvl}`;
+  document.getElementById('hudRegionName').textContent = reg.name;
+  document.getElementById('hudHpText').textContent = `${Math.ceil(p.hp)} / ${maxHp}`;
+  document.getElementById('hudHpBar').style.width = `${Math.max(0, Math.min(100, (p.hp / maxHp) * 100))}%`;
+
+  document.getElementById('hudMpText').textContent = `${Math.floor(p.mp)} / ${maxMp}`;
+  document.getElementById('hudMpBar').style.width = `${Math.max(0, Math.min(100, (p.mp / maxMp) * 100))}%`;
+
+  document.getElementById('hudXpBar').style.width = `${Math.min(100, (p.xp / p.xpNext) * 100)}%`;
+  document.getElementById('hudGoldText').textContent = p.gold;
+  document.getElementById('hudCrystalText').textContent = p.crystals;
+
+  const spBadge = document.getElementById('hudSkillPtsBadge');
+  if (p.skillPoints > 0) {
+    spBadge.classList.remove('hidden');
+    spBadge.textContent = `+${p.skillPoints} PKT`;
+  } else {
+    spBadge.classList.add('hidden');
+  }
+
+  // Aktualizacja skrótu zadania
+  const activeSide = gameState.quests.find(q => q.type === 'side' && q.accepted && !q.claimed);
+  const mainQ = gameState.quests[0];
+  const tracker = document.getElementById('hudQuestTitle');
+  if (activeSide) {
+    tracker.textContent = `${activeSide.title} (${activeSide.progress}/${activeSide.target})`;
+  } else {
+    tracker.textContent = `${mainQ.title} (${mainQ.progress}/${mainQ.target})`;
+  }
+}
+
+function toggleChronicleModal(forceState = null) {
+  const modal = document.getElementById('chronicleModal');
+  const shouldOpen = forceState !== null ? forceState : modal.classList.contains('hidden');
+  if (shouldOpen) {
+    gameState.paused = true;
+    modal.classList.remove('hidden');
+    renderMenuTab('inventory');
+  } else {
+    gameState.paused = false;
+    modal.classList.add('hidden');
+  }
+}
+
+function openMenuTab(tabName) {
+  toggleChronicleModal(true);
+  renderMenuTab(tabName);
+}
+
+document.querySelectorAll('.menu-tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => renderMenuTab(btn.dataset.tab));
+});
+
+function renderMenuTab(tab) {
+  document.querySelectorAll('.menu-tab-btn').forEach(btn => {
+    if (btn.dataset.tab === tab) {
+      btn.className = 'menu-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-amber-600 text-white';
+    } else {
+      btn.className = 'menu-tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-slate-800 text-slate-300 hover:bg-slate-700';
+    }
+  });
+
+  const container = document.getElementById('menuTabContent');
+  const p = gameState.player;
+
+  if (tab === 'inventory') {
+    const weapons = p.inventory.map(id => ITEMS_DB[id]).filter(i => i && i.type === 'weapon');
+    const armors = p.inventory.map(id => ITEMS_DB[id]).filter(i => i && i.type === 'armor');
+    const artifacts = p.artifacts.map(id => ITEMS_DB[id]).filter(Boolean);
+
+    container.innerHTML = `
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
+          <h3 class="font-fantasy text-amber-400 font-bold text-sm mb-2">📊 Statystyki Bohatera</h3>
+          <ul class="text-xs sm:text-sm space-y-1.5 text-slate-300">
+            <li class="flex justify-between"><span>Poziom Doświadczenia:</span><strong class="text-amber-300">${p.lvl} (${p.xp}/${p.xpNext} XP)</strong></li>
+            <li class="flex justify-between"><span>Obrażenia Miecza:</span><strong class="text-rose-400">${getPlayerAttackDamage()}</strong></li>
+            <li class="flex justify-between"><span>Moc Zaklęć:</span><strong class="text-sky-400">${getPlayerMagicDamage()}</strong></li>
+            <li class="flex justify-between"><span>Obrona Pancerza:</span><strong class="text-emerald-400">${getPlayerDefense()}</strong></li>
+            <li class="flex justify-between"><span>Szansa na Krytyk:</span><strong class="text-yellow-300">${Math.round(getPlayerCritChance() * 100)}%</strong></li>
+          </ul>
+        </div>
+
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
+          <h3 class="font-fantasy text-amber-400 font-bold text-sm mb-2">⚔️ Miecze</h3>
+          <div class="space-y-2">
+            ${weapons.map(w => `
+              <div class="p-2.5 rounded-xl border ${p.equippedWeapon === w.id ? 'bg-amber-950/40 border-amber-500' : 'bg-slate-900 border-slate-800'} flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold text-xs sm:text-sm" style="color:${w.color}">${w.name}</div>
+                  <div class="text-[11px] text-slate-400">+${w.atk} Ataku | ${Math.round(w.crit*100)}% Kryt.</div>
+                </div>
+                <button onclick="equipItem('${w.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${p.equippedWeapon === w.id ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'}">
+                  ${p.equippedWeapon === w.id ? 'Założono' : 'Załóż'}
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
+          <h3 class="font-fantasy text-amber-400 font-bold text-sm mb-2">🛡️ Zbroje</h3>
+          <div class="space-y-2">
+            ${armors.map(a => `
+              <div class="p-2.5 rounded-xl border ${p.equippedArmor === a.id ? 'bg-amber-950/40 border-amber-500' : 'bg-slate-900 border-slate-800'} flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold text-xs sm:text-sm text-sky-300">${a.name}</div>
+                  <div class="text-[11px] text-slate-400">+${a.def} Obrony | +${a.hp} Max HP</div>
+                </div>
+                <button onclick="equipItem('${a.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${p.equippedArmor === a.id ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'}">
+                  ${p.equippedArmor === a.id ? 'Założono' : 'Załóż'}
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/80 border border-purple-500/40 rounded-2xl p-4">
+        <h3 class="font-fantasy text-purple-300 font-bold text-sm mb-2">✨ Starożytne Artefakty (${artifacts.length} / 5)</h3>
+        ${artifacts.length === 0
+          ? '<p class="text-xs text-slate-400">Pokonuj Strażników Regionów (Bossów), aby zdobywać potężne artefakty!</p>'
+          : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${artifacts.map(art => `
+              <div class="p-3 rounded-xl bg-purple-950/30 border border-purple-500/50 flex items-center gap-3">
+                <span class="text-2xl">${art.icon}</span>
+                <div>
+                  <div class="font-bold text-xs sm:text-sm text-purple-200">${art.name}</div>
+                  <div class="text-[11px] text-slate-300">${art.desc}</div>
+                </div>
+              </div>
+            `).join('')}</div>`
+        }
+      </div>
+    `;
+  } else if (tab === 'skills') {
+    container.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4 bg-slate-950/80 border border-slate-800 p-3.5 rounded-2xl">
+        <div class="text-xs sm:text-sm text-slate-300">Rozwijaj zdolności bohatera za Punkty Umiejętności lub Kryształy Mocy.</div>
+        <div class="flex gap-3 text-xs sm:text-sm font-bold">
+          <span class="text-emerald-400">⭐ Punkty: ${p.skillPoints}</span>
+          <span class="text-purple-400">💎 Kryształy: ${p.crystals}</span>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${SKILLS_DB.map(sk => {
+          const curLvl = p.skills[sk.id] || 0;
+          const maxed = curLvl >= sk.maxLvl;
+          const canAfford = !maxed && (p.skillPoints >= sk.cost || p.crystals >= sk.cost);
+          return `
+            <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <span class="text-2xl">${sk.icon}</span>
+                <div>
+                  <div class="font-bold text-sm text-amber-300">${sk.name} <span class="text-xs text-slate-400">(${curLvl}/${sk.maxLvl})</span></div>
+                  <div class="text-xs text-slate-300 mt-0.5">${sk.desc}</div>
+                </div>
+              </div>
+              <button onclick="upgradeSkill('${sk.id}')" ${!canAfford ? 'disabled' : ''} class="px-3 py-2 rounded-xl text-xs font-bold shrink-0 ${maxed ? 'bg-emerald-900/50 text-emerald-300' : (canAfford ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500')}">
+                ${maxed ? 'MAX' : `Ulepsz (${sk.cost})`}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (tab === 'map') {
+    container.innerHTML = `
+      <p class="text-xs sm:text-sm text-slate-300 mb-4">Mapa połączonych regionów Zaginionego Świata. Możesz skorzystać z szybkiej podróży do odkrytych krain.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        ${REGIONS.map(r => {
+          const unlocked = gameState.unlockedRegions.includes(r.id);
+          const bossDead = gameState.defeatedBosses.includes(r.id);
+          const isCurrent = gameState.regionId === r.id;
+          return `
+            <div class="rounded-2xl border p-4 flex flex-col justify-between ${isCurrent ? 'bg-amber-950/30 border-amber-500' : (unlocked ? 'bg-slate-950/80 border-slate-700' : 'bg-slate-950/40 border-slate-800 opacity-60')}">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-[11px] font-bold uppercase text-amber-400">Region ${r.id + 1}</span>
+                  ${bossDead ? '<span class="text-[11px] bg-emerald-900/70 text-emerald-300 px-2 py-0.5 rounded-full">✓ Oczyszczony</span>' : ''}
+                </div>
+                <h4 class="font-fantasy font-bold text-base text-white mb-1">${r.name}</h4>
+                <p class="text-xs text-slate-400 mb-3">${r.storyIntro}</p>
+              </div>
+              <button onclick="fastTravelTo(${r.id})" ${!unlocked || isCurrent ? 'disabled' : ''} class="w-full py-2 rounded-xl text-xs font-bold ${isCurrent ? 'bg-amber-600/40 text-amber-200' : (unlocked ? 'bg-sky-600 hover:bg-sky-500 text-white' : 'bg-slate-800 text-slate-500')}">
+                ${isCurrent ? '📍 Jesteś Tutaj' : (unlocked ? '🌀 Szybka Podróż' : '🔒 Nieodkryty')}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (tab === 'quests') {
+    container.innerHTML = `
+      <div class="space-y-3">
+        ${gameState.quests.map(q => `
+          <div class="bg-slate-950/85 border ${q.completed ? 'border-emerald-500/60' : 'border-slate-800'} rounded-2xl p-4">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full ${q.type === 'main' ? 'bg-amber-500/20 text-amber-300' : 'bg-sky-500/20 text-sky-300'}">
+                ${q.type === 'main' ? 'Kampania Główna' : 'Zadanie Poboczne'}
+              </span>
+              <span class="text-xs font-bold ${q.completed ? 'text-emerald-400' : 'text-slate-400'}">
+                ${q.claimed ? '✓ Odebrano' : (q.completed ? '✓ Ukończono!' : `Postęp: ${q.progress} / ${q.target}`)}
+              </span>
+            </div>
+            <h4 class="font-bold text-sm sm:text-base text-white">${q.title}</h4>
+            <p class="text-xs text-slate-300 mt-1">${q.desc}</p>
+            <div class="text-[11px] text-amber-400 mt-2">Nagroda: ${q.rewardText}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  } else if (tab === 'achievements') {
+    container.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${ACHIEVEMENTS_DB.map(a => {
+          const unlocked = gameState.achievements.includes(a.id);
+          return `
+            <div class="p-4 rounded-2xl border flex items-center gap-3.5 ${unlocked ? 'bg-amber-950/30 border-amber-500/70' : 'bg-slate-950/60 border-slate-800 opacity-55'}">
+              <div class="w-12 h-12 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center text-2xl shrink-0">${a.icon}</div>
+              <div>
+                <div class="font-bold text-sm ${unlocked ? 'text-amber-300' : 'text-slate-400'}">${a.name}</div>
+                <div class="text-xs text-slate-300">${a.desc}</div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (tab === 'settings') {
+    container.innerHTML = `
+      <div class="max-w-lg mx-auto space-y-4">
+        <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <h3 class="font-fantasy font-bold text-amber-400 text-sm">🎮 Sterowanie Dotykowe (Mobile)</h3>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Typ sterowania kierunkiem:</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="setControlMode('joystick')" class="py-2 rounded-xl text-xs font-bold border ${gameState.settings.controlMode === 'joystick' ? 'bg-amber-600 border-amber-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'}">🕹️ Wirtualny Analog</button>
+              <button onclick="setControlMode('dpad')" class="py-2 rounded-xl text-xs font-bold border ${gameState.settings.controlMode === 'dpad' ? 'bg-amber-600 border-amber-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'}">➕ Krzyżak (D-Pad)</button>
+            </div>
+          </div>
+          <div>
+            <label class="flex justify-between text-xs text-slate-300 mb-1">
+              <span>Rozmiar przycisków dotykowych:</span>
+              <strong>${Math.round(gameState.settings.controlScale * 100)}%</strong>
+            </label>
+            <input type="range" min="0.75" max="1.35" step="0.05" value="${gameState.settings.controlScale}" onchange="setControlScale(this.value)" class="w-full accent-amber-500">
+          </div>
+        </div>
+
+        <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-4 flex flex-col gap-2.5">
+          <h3 class="font-fantasy font-bold text-amber-400 text-sm">💾 Zapis Gry</h3>
+          <button onclick="saveGame(true)" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm">💾 Zapisz Postęp Teraz</button>
+          <button onclick="resetFullGame()" class="w-full py-2.5 rounded-xl bg-rose-900/80 hover:bg-rose-800 border border-rose-600 text-rose-200 font-semibold text-xs sm:text-sm">🗑️ Zresetuj Grę i Zacznij od Nowa</button>
+        </div>
+      </div>
+    `;
+  }
+}
+
+// Akcje z interfejsu
+window.equipItem = function(itemId) {
+  const item = ITEMS_DB[itemId];
+  if (!item) return;
+  if (item.type === 'weapon') gameState.player.equippedWeapon = itemId;
+  if (item.type === 'armor') {
+    gameState.player.equippedArmor = itemId;
+    gameState.player.maxHp = getPlayerMaxHp();
+    gameState.player.hp = Math.min(gameState.player.maxHp, gameState.player.hp);
+  }
+  sound.sfxBlock();
+  updateHUD();
+  renderMenuTab('inventory');
+};
+
+window.upgradeSkill = function(skillId) {
+  const sk = SKILLS_DB.find(s => s.id === skillId);
+  const p = gameState.player;
+  if (!sk || p.skills[skillId] >= sk.maxLvl) return;
+
+  if (p.skillPoints >= sk.cost) {
+    p.skillPoints -= sk.cost;
+  } else if (p.crystals >= sk.cost) {
+    p.crystals -= sk.cost;
+  } else {
+    return;
+  }
+
+  p.skills[skillId]++;
+  p.maxHp = getPlayerMaxHp();
+  p.maxMp = getPlayerMaxMp();
+  p.hp = p.maxHp;
+  p.mp = p.maxMp;
+  sound.sfxLevelUp();
+  updateHUD();
+  renderMenuTab('skills');
+};
+
+window.fastTravelTo = function(regionId) {
+  if (!gameState.unlockedRegions.includes(regionId)) return;
+  toggleChronicleModal(false);
+  buildRegionLevel(regionId);
+  showToast(`🌀 Szybka podróż: ${REGIONS[regionId].name}`, 'info');
+};
+
+window.setControlMode = function(mode) {
+  gameState.settings.controlMode = mode;
+  applyControlSettings();
+  renderMenuTab('settings');
+};
+
+window.setControlScale = function(val) {
+  gameState.settings.controlScale = parseFloat(val);
+  applyControlSettings();
+  renderMenuTab('settings');
+};
+
+window.resetFullGame = function() {
+  localStorage.removeItem(SAVE_KEY);
+  gameState = defaultState();
+  gameState.started = true;
+  toggleChronicleModal(false);
+  buildRegionLevel(0);
+  showToast('🔄 Rozpoczęto nową grę!', 'info');
+};
+
+function showEndingScreen() {
+  gameState.paused = true;
+  const artCount = gameState.player.artifacts.length;
+  const isSecretEnding = artCount >= 5;
+
+  document.getElementById('endingIcon').textContent = isSecretEnding ? '🌟👑🌟' : '⚔️🛡️⚔️';
+  document.getElementById('endingSubtitle').textContent = isSecretEnding
+    ? 'SEKRETNE ZAKOŃCZENIE — PRZEBUDZENIE ŚWIATŁOŚCI'
+    : 'STANDARDOWE ZAKOŃCZENIE — UPADEK TYRANA';
+  document.getElementById('endingTitle').textContent = isSecretEnding
+    ? 'PRAWDZIWY STRAŻNIK ZAGINIONEGO ŚWIATA!'
+    : 'CZARNY WŁADCA MALAKOR POKONANY!';
+
+  document.getElementById('endingStory').textContent = isSecretEnding
+    ? 'Zebrałeś wszystkie 5 Starożytnych Artefaktów! Ich połączona moc rozproszyła mroczną klątwę na zawsze, przywracając życie Zaczarowanemu Lasowi, Ruinom, Lodowej Krainie, Pustyni i Podziemiom. Twoje imię zapisze się w Kronikach po wsze czasy!'
+    : `Czarny Władca Malakor padł pod Twoim ostrzem, a jego forteca runęła! Zaginiony Świat odzyskał wolność. (Wskazówka: zebrałeś ${artCount}/5 Starożytnych Artefaktów — zdobądź wszystkie 5, by odblokować Sekretne Zakończenie!)`;
+
+  document.getElementById('endingStats').innerHTML = `
+    <div><div class="text-slate-400">Poziom</div><div class="font-bold text-amber-400 text-base">${gameState.player.lvl}</div></div>
+    <div><div class="text-slate-400">Pokonani Wrogowie</div><div class="font-bold text-rose-400 text-base">${gameState.killsTotal}</div></div>
+    <div><div class="text-slate-400">Artefakty</div><div class="font-bold text-purple-400 text-base">${artCount} / 5</div></div>
+    <div><div class="text-slate-400">Złoto</div><div class="font-bold text-yellow-300 text-base">${gameState.player.gold}</div></div>
+  `;
+
+  document.getElementById('endingModal').classList.remove('hidden');
+}
+
+// ============================================================================
+// 13. INICJALIZACJA PRZYCISKÓW STARTOWYCH I GŁÓWNA PĘTLA ANIMACJI
+// ============================================================================
+document.getElementById('btnShowControlsHelp').addEventListener('click', () => {
+  document.getElementById('controlsHelpBox').classList.toggle('hidden');
+});
+
+document.getElementById('btnToggleAudio').addEventListener('click', () => {
+  sound.toggleMute();
+});
+
+document.getElementById('btnOpenMenu').addEventListener('click', () => {
+  toggleChronicleModal(true);
+});
+
+document.getElementById('btnCloseMenu').addEventListener('click', () => {
+  toggleChronicleModal(false);
+});
+
+document.getElementById('btnContinueExplore').addEventListener('click', () => {
+  document.getElementById('endingModal').classList.add('hidden');
+  gameState.paused = false;
+});
+
+document.getElementById('btnRestartFromEnding').addEventListener('click', () => {
+  document.getElementById('endingModal').classList.add('hidden');
+  document.getElementById('gameHUD').classList.add('hidden');
+  document.getElementById('titleScreen').classList.remove('hidden');
+  gameState.started = false;
+  sound.stopMusic();
+});
+
+function startGameSession(useLoadedSave) {
+  sound.init();
+  if (!useLoadedSave) {
+    gameState = defaultState();
+  }
+  gameState.started = true;
+  gameState.paused = false;
+
+  document.getElementById('titleScreen').classList.add('hidden');
+  document.getElementById('gameHUD').classList.remove('hidden');
+  applyControlSettings();
+
+  const startReg = useLoadedSave ? gameState.checkpoint.regionId : 0;
+  const startPos = useLoadedSave ? { x: gameState.checkpoint.x, y: gameState.checkpoint.y } : null;
+  buildRegionLevel(startReg, startPos);
+  showToast(`🌍 Witaj w regionie: ${REGIONS[startReg].name}`, 'info');
+}
+
+document.getElementById('btnNewGame').addEventListener('click', () => startGameSession(false));
+document.getElementById('btnContinueGame').addEventListener('click', () => startGameSession(true));
+
+// Sprawdzenie zapisu przy starcie
+if (loadGame()) {
+  document.getElementById('btnContinueGame').classList.remove('hidden');
+}
+
+// Główna pętla 60 FPS
+function gameLoop() {
+  updateGame();
+  renderGame();
+  requestAnimationFrame(gameLoop);
+}
+
+window.onload = function() {
+  // Generujemy podgląd tła pierwszego regionu nawet na ekranie startowym
+  buildRegionLevel(0);
+  gameState.started = false;
+  requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
+```
